@@ -63,21 +63,92 @@ package.json       Dependensi & skrip build
 space.json         Metadata aplikasi pada platform Muse
 ```
 
-## Menjalankan aplikasi
+## Prasyarat
 
-Aplikasi ini dibangun untuk runtime web artifact Muse, bukan server mandiri. Di dalam lingkungan tersebut:
+- **Bun 1.3.10** (lihat `"packageManager": "bun@1.3.10"` di `package.json`) — runtime dan package manager yang dipakai proyek ini.
+- **Git** — untuk mengkloning repositori.
+- **Peramban modern** — aplikasi berbahasa Indonesia dan mobile-first; di ponsel, tambahkan ke layar utama untuk pengalaman seperti aplikasi.
+
+## Instalasi
 
 ```bash
-bun install          # memasang dependensi
-bun run typecheck    # pemeriksaan tipe klien & server
-bun run build        # membangun server (server/dist) dan klien (client/dist)
+git clone https://github.com/rtofreak/CATETAMU.git
+cd CATETAMU
+bun install          # memasang dependensi (lihat bun.lock)
 ```
 
-Catatan:
+> **Penting:** dependensi `@hatch/space-sdk` di `package.json` adalah dependensi `file:` yang menunjuk ke `file:/opt/hatch/skills/spaces/ts-runtime/dist/space-sdk.tgz` — berkas ini hanya tersedia di dalam lingkungan runtime Muse. Di luar lingkungan itu, `bun install` akan gagal pada dependensi tersebut. Jadi, instalasi dan build dari repositori ini saat ini hanya dapat dilakukan di dalam lingkungan Muse.
 
-- Basis data aplikasi (`app.db`) dan berkas unggahan (foto buku tamu, bukti transfer, foto sampul) hidup di penyimpanan runtime dan **sengaja tidak disertakan** di repositori ini.
-- Kunci API OCR dan kredensial lain diatur dari dalam aplikasi (halaman Pengaturan / panel pemilik) dan tersimpan di basis data aplikasi — tidak ada kunci atau kredensial di dalam kode sumber ini.
+## Menjalankan di lokal (development)
+
+Repositori ini **tidak menyediakan skrip development server** — tidak ada perintah `bun run dev` di `package.json`. Aplikasi ini dibangun sebagai *web artifact* di platform Muse, bukan server mandiri. Cara menjalankannya:
+
+1. Pastikan dependensi terpasang (`bun install`).
+2. Jalankan pemeriksaan tipe dan build (lihat bagian di bawah) — build menghasilkan `server/dist` dan `client/dist`.
+3. Aplikasi dijalankan oleh runtime Muse, dengan entrypoint `client/dist/index.html` (lihat `"entry"` di `space.json`, `platformVersion: 31`).
+
+Perubahan kode klien ada di `client/src/` (halaman: `App.tsx`, `Beranda.tsx` untuk landing & login, `Acara.tsx`, `ScanFlow.tsx`, `Undangan.tsx`, `Pengaturan.tsx`, `Pemilik.tsx`, dan lain-lain); logika server ada di `server/src/actions.ts` beserta skema di `server/src/schema.ts`.
+
+## Build
+
+Skrip yang tersedia di `package.json` (jangan mengarang perintah lain — inilah yang ada):
+
+```bash
+bun run typecheck    # pemeriksaan tipe klien & server
+bun run build        # build server (server/dist) + klien (client/dist)
+bun run build:server # hanya server: bun build ./src/actions.ts --target=bun --outfile=./dist/actions.js
+bun run build:client # hanya klien: bun ./client/build.mjs (bundling via @hatch/space-sdk/build)
+```
+
+Hasil build (`client/dist/`, `server/dist/`) sengaja tidak masuk repositori (lihat `.gitignore`).
+
+## Menjalankan di server / produksi (VPS)
+
+**Jujur saja: repositori ini belum dapat langsung di-deploy ke VPS sebagai aplikasi mandiri.** Kode server memakai runtime Muse secara langsung — `ctx.db` (basis data), `ctx.blobs` (penyimpanan berkas), dan `ctx.inference` (pembacaan foto) dari `@hatch/space-sdk` — sehingga `server/dist/actions.js` tidak bisa dijalankan begitu saja dengan `bun`/`node` di server sendiri.
+
+Yang masih diperlukan sebelum CATETAMU bisa dilempar ke publik di server sendiri (belum ada di repositori ini):
+
+1. **Server HTTP mandiri** yang menyajikan hasil build klien (`client/dist/`) dan memanggil aksi server (`server/dist/actions.js`).
+2. **Basis data SQLite mandiri** (berkas `app.db`) beserta penerapan migrasi di `drizzle/` secara berurutan (0001–0007) — lihat bagian Migrasi di bawah.
+3. **Penyimpanan berkas pengganti `ctx.blobs`** untuk foto buku tamu, bukti transfer, dan foto sampul undangan.
+4. **Pengganti `ctx.inference`** untuk pembacaan foto — penyedia OCR yang dipakai aplikasi: Datalab/Chandra (utama), Gemini AI Studio (cadangan), Google Vision (terakhir), Tesseract CPU (darurat). Kunci API masing-masing diatur dari dalam aplikasi (Pengaturan / panel pemilik), bukan dari kode.
+5. **Domain + HTTPS** (wajib untuk PWA dan agar tautan undangan digital dapat dibuka tamu) dan proses yang selalu berjalan (mis. systemd / process manager) di VPS.
+
+Sampai pekerjaan di atas selesai, cara resmi menjalankan CATETAMU adalah sebagai web artifact di platform Muse.
+
+## Konfigurasi environment
+
+- **Tidak ada environment variable yang dibaca kode.** Pencarian di seluruh kode tidak menemukan `process.env` — tidak ada `.env` yang diperlukan untuk menjalankan aplikasi.
+- **Kunci API OCR dan kredensial lain diatur dari dalam aplikasi** (halaman Pengaturan untuk kunci OCR per penyedia, panel pemilik untuk kunci API server) dan tersimpan di basis data aplikasi — **tidak ada kunci atau kredensial di dalam kode sumber ini, dan jangan pernah menulisnya di README, `.env`, atau commit.**
+- Berkas `.env` dan `.env.*` sudah masuk `.gitignore` sebagai pengaman, begitu pula `app.db`, `app.db-*`, `blobs/`, dan `*.sqlite*` — basis data aplikasi dan berkas unggahan (foto buku tamu, bukti transfer, foto sampul) hidup di penyimpanan runtime dan **sengaja tidak disertakan** di repositori ini.
 - Kata sandi akun tersimpan sebagai hash `salt:hash` SHA-256; token tautan undangan digital tersimpan hanya sebagai hash.
+
+## Migrasi basis data
+
+- Basis data: **SQLite** melalui Drizzle ORM; skema ada di `server/src/schema.ts`.
+- Migrasi SQL ada di `drizzle/`, diterapkan **berurutan** sesuai `drizzle/meta/_journal.json`:
+
+| Migrasi | Isi |
+| --- | --- |
+| `0001_initial.sql` | Tabel awal |
+| `0002_skema_catetamu_tahap_1.sql` | Skema inti Tahap 1 (acara, orang, catatan tamu, hasil scan) |
+| `0003_baris_draf_scan_tersimpan.sql` | Baris draf scan tersimpan di server |
+| `0004_hash_foto_scan_untuk_deteksi_duplikat.sql` | Sidik jari foto untuk deteksi duplikat |
+| `0005_paket_berbayar_dan_verifikasi_pembayaran.sql` | Paket berbayar & verifikasi pembayaran |
+| `0006_tahap_3_akun_undangan_pengumuman_bantuan.sql` | Akun, undangan anggota, pengumuman, bantuan |
+| `0007_undangan_digital_versi_2.sql` | Undangan digital Versi 2.0 |
+
+- Di runtime Muse, migrasi diterapkan oleh platform; basis data baru dimulai kosong. Untuk deployment mandiri di masa depan, migrasi-migrasi ini harus diterapkan berurutan ke berkas SQLite sebelum aplikasi dijalankan.
+- **Cadangkan `app.db` dan folder `blobs/` secara berkala** — keduanya tidak ada di repositori dan tidak dapat dipulihkan dari Git bila hilang.
+
+## Cara memakai (singkat)
+
+1. **Daftar / masuk**: buka halaman depan, tekan **Daftar** untuk membuat akun (satu akun = satu keluarga), atau **Masuk**. Di perangkat yang sudah pernah dipakai, tersedia tombol **Masuk sebagai Pemilik Perangkat**.
+2. **Buat acara**: menu Acara → buat acara baru (nama, jenis: hajatan/khitanan/pernikahan/ulang tahun/lainnya, tanggal, lokasi).
+3. **Pindai foto buku tamu**: dari detail acara, tekan **Pindai Foto**, pilih foto halaman buku tamu. Hasil bacaan masuk sebagai **draf** — periksa dan koreksi Nama, Alamat, dan Nominal di pratinjau, lalu tekan **Konfirmasi & Simpan**. Draf yang belum dikonfirmasi dapat dibuka lagi lewat "Draf Scan Belum Dikonfirmasi".
+4. **Tambah manual**: menu Tambah Manual — hanya tiga kolom: Nama, Alamat, Nominal.
+5. **Cari & rangkuman**: menu Cari untuk mencari tamu berdasarkan nama/alamat; menu Rangkuman menampilkan total nominal per orang lintas acara.
+6. **Undangan digital (Versi 2.0)**: dari detail acara, buat undangan digital dari template, bagikan kode undangan lewat WhatsApp, dan tamu mengisi RSVP tanpa login lewat tautan yang sama. Setelah acara, tautkan tamu undangan ke catatan buku tamu lewat saran pencocokan nama.
 
 ## Tahapan pengembangan
 
