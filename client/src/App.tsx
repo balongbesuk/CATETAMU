@@ -27,8 +27,10 @@ import {
   ambilSudahMasuk,
   api,
   cekModePemilik,
+  cekModeServer,
+  EVENT_SESI_BERAKHIR,
   simpanKeluargaAktif,
-  simpanSudahMasuk,
+  simpanTokenSesi,
 } from "./api";
 import { DetailAcara, FormulirAcara, KartuAcara } from "./Acara";
 import { BannerPengumuman, HalamanAkun, NotifikasiUndangan } from "./Akun";
@@ -44,14 +46,12 @@ import {
   InisialNama,
   LogoCatetamu,
   PesanGagal,
-  PesanPerluMasuk,
   TombolTema,
 } from "./components";
 import {
   formatRupiah,
   formatTanggal,
   formatTanggalWaktu,
-  perluMasuk,
 } from "./lib";
 
 const FIELDS = actionFields<typeof Actions>();
@@ -141,8 +141,6 @@ function Dashboard({
   onBuatAcara,
   onBukaDraf,
   onBukaDibantu,
-  onMasuk,
-  onDaftar,
 }: {
   onBukaAcara: (id: number) => void;
   onCari: (kata: string) => void;
@@ -150,8 +148,6 @@ function Dashboard({
   onBuatAcara: () => void;
   onBukaDraf: (acaraId: number, scanId: number) => void;
   onBukaDibantu: (keluargaId: number, acaraId: number) => void;
-  onMasuk: () => void;
-  onDaftar: () => void;
 }) {
   const [kata, setKata] = useState("");
   const dash = useQuery({
@@ -165,10 +161,10 @@ function Dashboard({
   }
 
   if (dash.isPending) return <p role="status">Memuat dashboard…</p>;
+  // Gerbang login tunggal di App() sudah memastikan sesi ada sebelum
+  // shell ini dirender — galat di sini berarti data memang gagal
+  // dimuat, bukan ajakan masuk kedua.
   if (dash.error) {
-    if (perluMasuk(dash.error)) {
-      return <PesanPerluMasuk onMasuk={onMasuk} onDaftar={onDaftar} />;
-    }
     return <PesanGagal pesan="Dashboard belum dapat dimuat. Coba lagi." />;
   }
   if (!dash.data) {
@@ -585,15 +581,11 @@ function HalamanAcara({
   tampilForm,
   setTampilForm,
   onDibuat,
-  onMasuk,
-  onDaftar,
 }: {
   onBukaAcara: (id: number) => void;
   tampilForm: boolean;
   setTampilForm: (v: boolean) => void;
   onDibuat: (id: number) => void;
-  onMasuk: () => void;
-  onDaftar: () => void;
 }) {
   const dash = useQuery({
     queryKey: ["dashboard"],
@@ -622,10 +614,7 @@ function HalamanAcara({
         </div>
       )}
       {dash.isPending && <p role="status" className="mt-4">Memuat acara…</p>}
-      {dash.error && perluMasuk(dash.error) && (
-        <PesanPerluMasuk onMasuk={onMasuk} onDaftar={onDaftar} />
-      )}
-      {dash.error && !perluMasuk(dash.error) && (
+      {dash.error && (
         <PesanGagal pesan="Daftar acara belum dapat dimuat. Coba lagi." />
       )}
       {dash.data && dash.data.acara.length === 0 && !tampilForm && (
@@ -653,40 +642,95 @@ export function App() {
   const [sorotPengaturan, setSorotPengaturan] = useState<
     "paket" | "api-key" | null
   >(null);
-  // Halaman depan (website) dan halaman masuk mengikuti mockup acuan:
-  // pengunjung baru mendarat di halaman depan; perangkat yang sudah
-  // pernah masuk (akun atau pemilik perangkat) langsung ke aplikasi.
-  const [tampilan, setTampilan] = useState<Tampilan>(() =>
-    ambilSudahMasuk() ? "aplikasi" : "depan",
-  );
+  // Pesan yang tampil di halaman Masuk tunggal bila sesi berakhir di
+  // tengah jalan (galat 401 dari aksi data).
+  const [pesanSesi, setPesanSesi] = useState("");
+  // Kode undangan keluarga (#undangan=KODE) yang dibuka sebelum masuk:
+  // setelah berhasil masuk, langsung buka menu Akun dengan kodenya.
+  const [bukaAkunSetelahMasuk, setBukaAkunSetelahMasuk] = useState(false);
+  // Halaman depan (website) adalah titik masuk pengunjung baru.
+  // Apakah pengunjung boleh masuk ke aplikasi diputuskan oleh gerbang
+  // sesi di bawah — bukan oleh penanda localStorage.
+  const [tampilan, setTampilan] = useState<Tampilan>("depan");
   const [modeMasuk, setModeMasuk] = useState<"masuk" | "daftar">("masuk");
   // Kode undangan digital publik (#u=KODE): tamu acara membuka undangan
   // dan mengisi RSVP tanpa login — halaman publik mengambil alih layar.
   // null = bukan mode publik; "" = mode publik tanpa kode (form kode).
   const [tokenPublik, setTokenPublik] = useState<string | null>(null);
 
+  // ---------- Gerbang login tunggal ----------
+  //
+  // Satu pemeriksaan di titik masuk, sebelum shell/menu/data apa pun
+  // dirender. Tiga hasil yang mungkin:
+  //   "pemilik"    -> cookie pemilik (server mandiri) -> shell pemilik
+  //   "keluarga"   -> sesi akun keluarga yang sah -> shell keluarga
+  //   "tanpa-sesi" -> server publik tanpa sesi apa pun -> satu halaman
+  //                   Masuk (bukan kartu login di tiap menu)
+  //   "perangkat"  -> bukan server publik (prototipe Muse / pemakaian
+  //                   lokal): data keluarga bawaan perangkat tetap
+  //                   dapat dibuka tanpa akun, seperti sebelumnya.
+  // Pemeriksaan ini berjalan paralel (mode pemilik + mode server +
+  // profil akun) dan hasilnya dipakai juga untuk memilih menu — jadi
+  // shell keluarga tidak pernah dirender sedetik pun untuk pemilik.
+  const gerbangQ = useQuery({
+    queryKey: ["gerbangSesi", versiSesi],
+    queryFn: async () => {
+      const [pemilik, publik, akun] = await Promise.all([
+        cekModePemilik(),
+        cekModeServer(),
+        api.getMyAccount({}),
+      ]);
+      if (pemilik) return "pemilik" as const;
+      if (akun.masuk) return "keluarga" as const;
+      if (publik) return "tanpa-sesi" as const;
+      return "perangkat" as const;
+    },
+  });
+  const gerbang = gerbangQ.data ?? null;
+  const modePemilik = gerbang === "pemilik";
+
+  // Bila sesi berakhir di tengah jalan (galat 401 dari aksi data,
+  // dikirim lewat event oleh klien api), bersihkan sesi dan buka satu
+  // halaman Masuk dengan pesan — jangan tampilkan kartu login di dalam
+  // halaman yang sedang dibuka.
+  useEffect(() => {
+    function saatSesiBerakhir() {
+      simpanTokenSesi(null);
+      simpanKeluargaAktif(null);
+      setPesanSesi("Sesi berakhir, silakan masuk lagi.");
+      setModeMasuk("masuk");
+      setVersiSesi((v) => v + 1);
+      void queryClient.invalidateQueries();
+      setTampilan("masuk");
+    }
+    window.addEventListener(EVENT_SESI_BERAKHIR, saatSesiBerakhir);
+    return () =>
+      window.removeEventListener(EVENT_SESI_BERAKHIR, saatSesiBerakhir);
+  }, [queryClient]);
+
+  // Pengunjung yang sudah punya sesi (atau cookie pemilik) dan pernah
+  // masuk di perangkat ini langsung diarahkan ke aplikasi begitu
+  // gerbang selesai memeriksa; pengunjung baru tetap di halaman depan.
+  useEffect(() => {
+    if (
+      gerbang &&
+      gerbang !== "tanpa-sesi" &&
+      tampilan === "depan" &&
+      (ambilSudahMasuk() || gerbang === "pemilik")
+    ) {
+      setTampilan("aplikasi");
+    }
+  }, [gerbang, tampilan]);
+
   const dashSamping = useQuery({
     queryKey: ["dashboard"],
     queryFn: () => api.getDashboard({}),
-    enabled: tampilan === "aplikasi",
+    enabled: tampilan === "aplikasi" && gerbang !== "tanpa-sesi",
   });
   const akunSamping = useQuery({
     queryKey: ["akunSaya"],
     queryFn: () => api.getMyAccount({}),
-    enabled: tampilan === "aplikasi",
   });
-
-  // Mode pemilik: peramban ini sudah membuka /pemilik?kunci=... (cookie
-  // pemilik). Bila ya, yang tampil hanya menu pemilik; menu keluarga
-  // disembunyikan. Bila tidak (termasuk di prototipe Muse), yang tampil
-  // menu keluarga seperti biasa.
-  const modePemilikQ = useQuery({
-    queryKey: ["modePemilik"],
-    queryFn: () => cekModePemilik(),
-    enabled: tampilan === "aplikasi",
-    staleTime: Infinity,
-  });
-  const modePemilik = modePemilikQ.data === true;
 
   // Begitu ketahuan mode pemilik, pindah dari menu keluarga (yang akan
   // gagal dimuat tanpa sesi keluarga) ke Panel Pemilik.
@@ -700,7 +744,8 @@ export function App() {
   }, [modePemilik]);
 
   // Tautan undangan yang dibuka lewat pagar lokasi (#undangan=KODE)
-  // diarahkan ke menu Akun dengan kodenya terisi.
+  // diarahkan ke halaman Masuk tunggal dulu (gerbang sesi); setelah
+  // berhasil masuk, menu Akun dibuka dengan kodenya terisi.
   useEffect(() => {
     const cocokPublik = window.location.hash.match(/#u=([A-Za-z0-9]*)/);
     if (cocokPublik) {
@@ -710,9 +755,9 @@ export function App() {
     const cocok = window.location.hash.match(/undangan=([A-Za-z0-9]+)/);
     if (cocok?.[1]) {
       setKodeUndangan(cocok[1].toUpperCase());
-      simpanSudahMasuk();
-      setTampilan("aplikasi");
-      setTab("akun");
+      setBukaAkunSetelahMasuk(true);
+      setModeMasuk("masuk");
+      setTampilan("masuk");
     }
   }, []);
 
@@ -766,24 +811,50 @@ export function App() {
     return tab === "pemilik" && bagianPemilik === id;
   }
 
-  function keMasuk() {
-    setModeMasuk("masuk");
-    setTampilan("masuk");
-  }
-
-  function keDaftar() {
-    setModeMasuk("daftar");
-    setTampilan("masuk");
-  }
-
   if (tokenPublik !== null) {
     return <HalamanUndanganPublik tokenAwal={tokenPublik} />;
+  }
+
+  // Gerbang belum selesai memeriksa dan pengguna hendak masuk ke
+  // aplikasi: jangan render shell/menu/data apa pun dulu — tunggu
+  // hasil gerbang supaya tidak ada kedipan menu keluarga + galat 401.
+  if (tampilan === "aplikasi" && gerbang === null) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-paper text-tinta">
+        <p role="status">Memeriksa sesi…</p>
+      </div>
+    );
+  }
+
+  // Server publik tanpa sesi: satu halaman Masuk saja. Halaman depan
+  // (landing) dan undangan publik tetap bebas gerbang.
+  if (tampilan === "masuk" || (tampilan === "aplikasi" && gerbang === "tanpa-sesi")) {
+    return (
+      <HalamanMasuk
+        key={modeMasuk}
+        modeAwal={modeMasuk}
+        pesanAwal={pesanSesi}
+        onBerhasil={() => {
+          setPesanSesi("");
+          setVersiSesi((v) => v + 1);
+          if (bukaAkunSetelahMasuk) {
+            setBukaAkunSetelahMasuk(false);
+            setTab("akun");
+          } else {
+            setTab("dashboard");
+          }
+          setDetail(null);
+          setTampilan("aplikasi");
+        }}
+        onKembali={() => setTampilan("depan")}
+      />
+    );
   }
 
   if (tampilan === "depan") {
     return (
       <HalamanDepan
-        sudahMasuk={ambilSudahMasuk()}
+        sudahMasuk={ambilSudahMasuk() || gerbang === "pemilik"}
         onMasuk={() => {
           setModeMasuk("masuk");
           setTampilan("masuk");
@@ -793,22 +864,6 @@ export function App() {
           setTampilan("masuk");
         }}
         onBukaDashboard={() => setTampilan("aplikasi")}
-      />
-    );
-  }
-
-  if (tampilan === "masuk") {
-    return (
-      <HalamanMasuk
-        key={modeMasuk}
-        modeAwal={modeMasuk}
-        onBerhasil={() => {
-          setVersiSesi((v) => v + 1);
-          setTab("dashboard");
-          setDetail(null);
-          setTampilan("aplikasi");
-        }}
-        onKembali={() => setTampilan("depan")}
       />
     );
   }
@@ -998,8 +1053,6 @@ export function App() {
                     bukaDetail(acaraId, undefined, scanId)
                   }
                   onBukaDibantu={bukaDibantu}
-                  onMasuk={keMasuk}
-                  onDaftar={keDaftar}
                 />
               )}
             </>
@@ -1012,13 +1065,11 @@ export function App() {
                 setTampilFormAcara(false);
                 bukaDetail(id);
               }}
-              onMasuk={keMasuk}
-              onDaftar={keDaftar}
             />
           ) : tab === "cari" ? (
             <HalamanCari key={kataCari} kataAwal={kataCari} />
           ) : tab === "rangkuman" ? (
-            <HalamanRangkuman onMasuk={keMasuk} onDaftar={keDaftar} />
+            <HalamanRangkuman />
           ) : tab === "akun" ? (
             <HalamanAkun
               kodeAwal={kodeUndangan}

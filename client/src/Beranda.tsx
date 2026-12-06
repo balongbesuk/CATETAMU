@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import {
   ArrowRight,
@@ -24,7 +24,12 @@ import {
   simpanTokenSesi,
 } from "./api";
 import { SeksiBukaUndanganTamu } from "./Akun";
-import { LogoCatetamu, PesanGagal } from "./components";
+import {
+  FormulirKunciPemilik,
+  LogoCatetamu,
+  PesanGagal,
+  TombolTema,
+} from "./components";
 import { formatRupiah } from "./lib";
 
 const FIELDS = actionFields<typeof Actions>();
@@ -379,10 +384,12 @@ export function HalamanDepan({
 
 export function HalamanMasuk({
   modeAwal,
+  pesanAwal,
   onBerhasil,
   onKembali,
 }: {
   modeAwal: "masuk" | "daftar";
+  pesanAwal?: string;
   onBerhasil: () => void;
   onKembali: () => void;
 }) {
@@ -396,7 +403,13 @@ export function HalamanMasuk({
   const [email, setEmail] = useState("");
   const [kataSandi, setKataSandi] = useState("");
   const [namaKeluarga, setNamaKeluarga] = useState("");
-  const [pesanError, setPesanError] = useState("");
+  const [pesanError, setPesanError] = useState(pesanAwal ?? "");
+
+  // Pesan dari gerbang (mis. "Sesi berakhir, silakan masuk lagi.")
+  // dapat tiba setelah halaman ini dirender.
+  useEffect(() => {
+    if (pesanAwal) setPesanError(pesanAwal);
+  }, [pesanAwal]);
 
   function setelahMasuk(token: string) {
     simpanTokenSesi(token);
@@ -455,11 +468,11 @@ export function HalamanMasuk({
     });
   }
 
-  function masukPemilikPerangkat() {
-    simpanSudahMasuk();
-    onBerhasil();
-  }
-
+  // Tombol "Masuk sebagai Pemilik Perangkat" dihapus: di server publik
+  // tombol itu menyesatkan — ia hanya menulis penanda di peramban
+  // tanpa sesi apa pun, sehingga data tetap tidak bisa dibuka.
+  // Satu-satunya jalan masuk di situs publik adalah akun (di atas)
+  // atau kunci pemilik aplikasi (di bawah).
   const kelasInput =
     "mt-1 w-full rounded-xl border border-garis bg-paper px-4 py-3 text-base";
 
@@ -618,21 +631,13 @@ export function HalamanMasuk({
 
               <div
                 className="mt-6 border-t border-garis pt-4"
-                aria-label="Masuk sebagai pemilik perangkat"
+                aria-label="Masuk sebagai pemilik aplikasi"
               >
-                <button
-                  type="button"
-                  onClick={masukPemilikPerangkat}
-                  className="w-full rounded-xl border-2 border-zamrud-gelap bg-lembar px-4 py-3 font-bold text-zamrud-gelap"
-                >
-                  Masuk sebagai Pemilik Perangkat
-                </button>
-                <p className="mt-2 text-center text-sm leading-relaxed text-redup">
-                  Tanpa akun: membuka data keluarga bawaan yang tersimpan di
-                  perangkat ini, seperti sebelumnya. Di server publik, mode
-                  ini baru bisa membuka data setelah kamu masuk sebagai
-                  pemilik aplikasi di bawah ini — kalau tidak, dashboard
-                  akan meminta kamu masuk.
+                <p className="text-center text-sm leading-relaxed text-redup">
+                  Di situs publik ini, data hanya dapat dibuka setelah
+                  masuk dengan akun di atas. Tanpa akun, tidak ada data
+                  yang dapat dibuka — termasuk data keluarga bawaan
+                  perangkat.
                 </p>
                 <details className="mt-3">
                   <summary className="cursor-pointer text-center text-sm font-semibold text-zamrud-gelap">

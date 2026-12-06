@@ -83,7 +83,7 @@ export function simpanKeluargaAktif(keluargaId: number | null) {
   }
 }
 
-// ---------- Mode pemilik (server mandiri) ----------
+// ---------- Mode pemilik & mode server (server mandiri) ----------
 //
 // Cookie pemilik bersifat HttpOnly sehingga JavaScript tidak bisa
 // membacanya langsung. Endpoint GET /mode-pemilik di server mandiri
@@ -110,13 +110,53 @@ export async function cekModePemilik(): Promise<boolean> {
   }
 }
 
+// GET /mode-server di server mandiri menjawab apakah server berjalan
+// dalam mode publik (kunci pemilik terpasang) atau mode lokal.
+// Di mode publik, data hanya boleh dibuka dengan sesi login yang sah
+// atau cookie pemilik — gerbang login tunggal di App() memakai sinyal
+// ini. Di luar server mandiri endpoint ini tidak ada dan hasilnya
+// false, sehingga pemakaian lokal (pemilik perangkat tanpa akun) tetap
+// seperti sebelumnya.
+let cacheModeServer: boolean | null = null;
+
+export async function cekModeServer(): Promise<boolean> {
+  if (cacheModeServer !== null) return cacheModeServer;
+  try {
+    const r = await fetch("/mode-server", { credentials: "same-origin" });
+    if (!r.ok) {
+      cacheModeServer = false;
+      return false;
+    }
+    const body = (await r.json()) as { publik?: unknown };
+    cacheModeServer = body.publik === true;
+    return cacheModeServer;
+  } catch {
+    cacheModeServer = false;
+    return false;
+  }
+}
+
+// Galat 401 dari aksi data berarti sesi sudah tidak berlaku (mis.
+// token kedaluwarsa): beri tahu seluruh aplikasi lewat event, supaya
+// gerbang login tunggal di App() bisa membersihkan sesi dan membuka
+// satu halaman Masuk — bukan kartu login di tiap menu.
+export const EVENT_SESI_BERAKHIR = "catetamu:sesi-berakhir";
+
+function galatTidakMasuk(galat: unknown): boolean {
+  if (!galat || typeof galat !== "object") return false;
+  const status = (galat as { status?: unknown }).status;
+  if (status === 401) return true;
+  const pesan = galat instanceof Error ? galat.message : "";
+  return pesan.includes("masuk terlebih dahulu");
+}
+
 type AksiFn = (args: Record<string, unknown>) => Promise<unknown>;
 
 export const api = new Proxy(base, {
   get(target, prop, receiver) {
     const asli = Reflect.get(target, prop, receiver) as unknown;
     if (typeof asli !== "function") return asli;
-    return (args: Record<string, unknown> = {}) => {
+    return async (args: Record<string, unknown> = {}) => {
       const token = ambilTokenSesi();
       const keluargaAktif = ambilKeluargaAktif();
       const gabung: Record<string, unknown> = { ...args };
@@ -126,7 +166,16 @@ export const api = new Proxy(base, {
       if (keluargaAktif && gabung.keluargaAktifId === undefined) {
         gabung.keluargaAktifId = keluargaAktif;
       }
-      return (asli as AksiFn).call(target, gabung);
+      try {
+        return await (asli as AksiFn).call(target, gabung);
+      } catch (e) {
+        // Sesi berakhir di tengah jalan: gerbang login tunggal yang
+        // menangani, bukan halaman yang sedang dibuka.
+        if (galatTidakMasuk(e)) {
+          window.dispatchEvent(new CustomEvent(EVENT_SESI_BERAKHIR));
+        }
+        throw e;
+      }
     };
   },
 }) as typeof base;

@@ -186,26 +186,6 @@ export function gantiTema(): Tema {
   return berikut;
 }
 
-// ---------- Galat "perlu masuk" (server publik) ----------
-//
-// Di server publik, aksi data (dashboard, acara, rangkuman, ...) hanya
-// boleh dipanggil dengan sesi login yang sah atau cookie pemilik
-// aplikasi. Tanpa itu server menjawab 401: "Silakan masuk terlebih
-// dahulu. Mode tanpa login (pemilik perangkat) tidak berlaku pada
-// server publik." Galat seperti itu harus ditampilkan sebagai ajakan
-// masuk yang jelas — bukan sekadar "belum dapat dimuat".
-export function perluMasuk(galat: unknown): boolean {
-  if (!galat || typeof galat !== "object") return false;
-  const status = (galat as { status?: unknown }).status;
-  if (status === 401 || status === 403) return true;
-  const pesan = galat instanceof Error ? galat.message : "";
-  return (
-    pesan.includes("masuk terlebih dahulu") ||
-    pesan.includes("pemilik perangkat") ||
-    pesan.includes("Silakan masuk")
-  );
-}
-
 /** Buka mode pemilik aplikasi di peramban ini (server mandiri). */
 export function bukaModePemilik(kunciPemilik: string) {
   const kunci = kunciPemilik.trim();

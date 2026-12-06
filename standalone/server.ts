@@ -363,6 +363,16 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // GET /mode-server -> { publik: true/false }: dipakai gerbang login
+    // tunggal klien untuk tahu apakah server berjalan dalam mode publik
+    // (kunci pemilik terpasang, data hanya boleh dibuka dengan sesi
+    // login atau cookie pemilik) atau mode lokal (pemakaian di perangkat
+    // sendiri, data keluarga bawaan tetap dapat dibuka tanpa akun).
+    if (req.method === "GET" && path === "/mode-server") {
+      kirimJson(res, 200, { publik: KUNCI_PEMILIK.length > 0 });
+      return;
+    }
+
     if ((req.method === "GET" || req.method === "HEAD") && path.startsWith("/files/")) {
       const kunciBerkas = decodeURIComponent(path.slice("/files/".length));
       const bagian = kunciBerkas
@@ -401,11 +411,17 @@ const server = createServer(async (req, res) => {
         existsSync(jalur) &&
         statSync(jalur).isFile()
       ) {
+        // Berkas hasil build berversi (main-<hash>.js/.css) tidak
+        // pernah berubah isinya — boleh di-cache selamanya. index.html
+        // sendiri selalu no-cache, jadi deploy baru selalu menunjuk ke
+        // nama berkas baru dan peramban tidak pernah memakai bundle
+        // lama (cache-busting lewat nama berkas, bukan tambalan manual).
+        const berversi = /^main-[0-9a-z]+\.(?:js|css)$/.test(relatif);
         layaniBerkasStatis(
           res,
           jalur,
           MIME[extname(jalur).toLowerCase()] ?? "application/octet-stream",
-          path.startsWith("/assets/")
+          path.startsWith("/assets/") || berversi
             ? "public, max-age=31536000, immutable"
             : "no-cache",
         );

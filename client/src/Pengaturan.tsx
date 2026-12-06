@@ -18,7 +18,6 @@ formatKetikNominal,
 formatRupiah,
 formatTanggalWaktu,
 parseNominal,
-perluMasuk,
 } from "./lib";
 
 const FIELDS = actionFields<typeof Actions>();
@@ -949,13 +948,7 @@ export function HalamanPengaturan({
             </p>
           )}
           {permintaanQ.error && (
-            <PesanGagal
-              pesan={
-                perluMasuk(permintaanQ.error)
-                  ? "Antrean verifikasi hanya terlihat setelah masuk sebagai pemilik aplikasi."
-                  : "Antrean verifikasi belum dapat dimuat. Coba lagi."
-              }
-            />
+            <PesanGagal pesan="Antrean verifikasi belum dapat dimuat. Coba lagi." />
           )}
           {permintaanQ.data && antrean.length === 0 && (
             <p className="mt-2 text-sm text-redup">

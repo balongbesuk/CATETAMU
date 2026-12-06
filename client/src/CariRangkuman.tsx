@@ -5,11 +5,10 @@ import type { Actions } from "../../server/src/actions";
 import { api } from "./api";
 import {
   PesanGagal,
-  PesanPerluMasuk,
   RiwayatOrang,
   type RingkasanOrang,
 } from "./components";
-import { formatRupiah, perluMasuk, unduhBase64, unduhTeks } from "./lib";
+import { formatRupiah, unduhBase64, unduhTeks } from "./lib";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -101,13 +100,7 @@ export function HalamanCari({ kataAwal }: { kataAwal?: string }) {
   );
 }
 
-export function HalamanRangkuman({
-  onMasuk,
-  onDaftar,
-}: {
-  onMasuk: () => void;
-  onDaftar: () => void;
-}) {
+export function HalamanRangkuman() {
   const [urut, setUrut] = useState<"total" | "nama" | "kehadiran">("total");
   const rangkuman = useQuery({
     queryKey: ["summary", urut],
@@ -169,10 +162,7 @@ export function HalamanRangkuman({
         />
       )}
       {rangkuman.isPending && <p role="status" className="mt-4">Memuat rangkuman…</p>}
-      {rangkuman.error && perluMasuk(rangkuman.error) && (
-        <PesanPerluMasuk onMasuk={onMasuk} onDaftar={onDaftar} />
-      )}
-      {rangkuman.error && !perluMasuk(rangkuman.error) && (
+      {rangkuman.error && (
         <PesanGagal pesan="Rangkuman belum dapat dimuat. Coba lagi." />
       )}
       {rangkuman.data && (
