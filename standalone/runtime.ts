@@ -194,7 +194,17 @@ function cariBaris(dalam: unknown, kedalaman = 0): BarisMentah[] | null {
   if (typeof dalam === "object") {
     const obj = dalam as Record<string, unknown>;
     if (Array.isArray(obj.rows)) return normalisasiBaris(obj.rows);
-    for (const kunci of ["json", "output", "result", "data", "content"]) {
+    // Hasil ekstraksi Datalab ada di `extraction_schema_json` sebagai
+    // string JSON — kunci ini WAJIB dicari pertama, karena `json`
+    // hanya berisi pohon blok Marker (tanpa `rows`).
+    for (const kunci of [
+      "extraction_schema_json",
+      "json",
+      "output",
+      "result",
+      "data",
+      "content",
+    ]) {
       const sub = cariBaris(obj[kunci], kedalaman + 1);
       if (sub !== null) return sub;
     }
@@ -206,6 +216,71 @@ function cariBaris(dalam: unknown, kedalaman = 0): BarisMentah[] | null {
     }
   }
   return null;
+}
+
+/** Kumpulkan semua teks dari pohon blok Marker (`json.children`). */
+function teksDariJson(dalam: unknown, kedalaman = 0): string {
+  if (kedalaman > 8 || dalam === null || dalam === undefined) return "";
+  if (typeof dalam === "string") return dalam;
+  if (Array.isArray(dalam)) {
+    return dalam.map((b) => teksDariJson(b, kedalaman + 1)).join("\n");
+  }
+  if (typeof dalam === "object") {
+    const obj = dalam as Record<string, unknown>;
+    const bagian: string[] = [];
+    if (typeof obj.text === "string") bagian.push(obj.text);
+    if (typeof obj.markdown === "string") bagian.push(obj.markdown);
+    if (Array.isArray(obj.children)) {
+      bagian.push(teksDariJson(obj.children, kedalaman + 1));
+    }
+    return bagian.join("\n");
+  }
+  return "";
+}
+
+/**
+ * Pengaman bila `extraction_schema_json` absen: uraikan teks OCR
+ * (markdown / pohon blok) menjadi baris Nama/Alamat/Nominal.
+ * Mendukung baris tabel Markdown (`| No | Nama | Alamat | Nominal |`)
+ * dan baris teks yang diakhiri nominal. Semua baris yakin=false agar
+ * wajib diperiksa pengguna di layar pratinjau.
+ */
+function uraikanBarisDariTeks(teks: string): BarisMentah[] {
+  const lewati = /^(no\.?|nama|alamat|nominal|jumlah|tanda tangan)$/i;
+  const baris: BarisMentah[] = [];
+  for (const mentah of teks.split(/\r?\n/)) {
+    let barisTeks = mentah.trim();
+    if (barisTeks.length < 3) continue;
+    // Baris tabel Markdown: | 495 | Nama | Alamat | 50.000 |
+    if (barisTeks.includes("|")) {
+      const sel = barisTeks
+        .split("|")
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0);
+      if (sel.length >= 3) {
+        const nominal = angkaDariTeks(sel[sel.length - 1]);
+        if (nominal === null) continue;
+        // Sel pertama biasanya nomor urut; sel terakhir nominal.
+        const isi = sel.slice(0, sel.length - 1);
+        const tanpaNo = /^\d+$/.test(isi[0] ?? "") ? isi.slice(1) : isi;
+        if (tanpaNo.length === 0) continue;
+        const nama = (tanpaNo[0] ?? "").replace(/^[*-]\s*/, "").trim();
+        const alamat = tanpaNo.slice(1).join(" ").trim();
+        if (nama.length < 2 || lewati.test(nama)) continue;
+        baris.push({ nama, alamat, nominal, yakin: false });
+        continue;
+      }
+    }
+    if (lewati.test(barisTeks)) continue;
+    const cocok = barisTeks.match(
+      /^(.*?)\s+(?:rp\.?\s*)?(\d{1,3}(?:[.\s]\d{3})+|\d{4,})(?:\s*,-)?$/,
+    );
+    if (!cocok) continue;
+    const nama = (cocok[1] ?? "").replace(/[|•·]+$/g, "").trim();
+    if (nama.length < 2) continue;
+    baris.push({ nama, alamat: "", nominal: angkaDariTeks(cocok[2]), yakin: false });
+  }
+  return baris;
 }
 
 async function fetchDenganTimeout(
@@ -222,14 +297,19 @@ async function fetchDenganTimeout(
   }
 }
 
-/** Jalur utama PRD: Datalab / Chandra lewat API Marker Datalab. */
+/**
+ * Jalur utama PRD: Datalab / Chandra lewat endpoint Extract Datalab
+ * (POST /api/v1/extract — endpoint Marker /api/v1/marker sudah
+ * DEPRECATED dan `page_schema` di sana bisa diabaikan server).
+ * Hasil ekstraksi ada di `extraction_schema_json` (string JSON).
+ */
 async function ocrDatalab(
   kunci: string,
   gambar: { dataBase64: string; mimeType: string },
   timeoutMs: number,
 ): Promise<BarisMentah[]> {
   const dasar =
-    process.env.DATALAB_API_URL ?? "https://www.datalab.to/api/v1/marker";
+    process.env.DATALAB_API_URL ?? "https://www.datalab.to/api/v1/extract";
   const bytes = Buffer.from(gambar.dataBase64, "base64");
   const form = new FormData();
   form.append(
@@ -237,9 +317,8 @@ async function ocrDatalab(
     new Blob([bytes], { type: gambar.mimeType }),
     gambar.mimeType === "image/png" ? "buku-tamu.png" : "buku-tamu.jpg",
   );
-  form.append("output_format", "json");
   form.append("page_schema", JSON.stringify(SKEMA_JSON_BARIS));
-  form.append("paginate_output", "false");
+  form.append("extraction_mode", "balanced");
   let respons = await fetchDenganTimeout(
     dasar,
     {
@@ -255,7 +334,7 @@ async function ocrDatalab(
       `Datalab menolak permintaan (HTTP ${respons.status}). Periksa API key Datalab di Pengaturan.`,
     );
   }
-  // Datalab dapat memproses secara asinkron: bila ada URL pemeriksaan,
+  // Datalab memproses secara asinkron: bila ada URL pemeriksaan,
   // tunggu sampai statusnya selesai.
   const batas = Date.now() + timeoutMs;
   while (
@@ -263,6 +342,7 @@ async function ocrDatalab(
     typeof json === "object" &&
     typeof (json as Record<string, unknown>).request_check_url === "string" &&
     (json as Record<string, unknown>).status !== "complete" &&
+    (json as Record<string, unknown>).status !== "failed" &&
     Date.now() < batas
   ) {
     await new Promise((r) => setTimeout(r, 2000));
@@ -273,20 +353,76 @@ async function ocrDatalab(
     );
     json = await respons.json().catch(() => null);
   }
+  // Sebagian respons Datalab (mis. wilayah EU) hanya memberi
+  // `result_url` bertanda tangan — unduh isinya dari sana.
   if (
     json !== null &&
     typeof json === "object" &&
-    (json as Record<string, unknown>).success === false
+    typeof (json as Record<string, unknown>).result_url === "string"
+  ) {
+    const hasil = await fetchDenganTimeout(
+      String((json as Record<string, unknown>).result_url),
+      {},
+      timeoutMs,
+    ).catch(() => null);
+    const unduhan = await hasil?.json().catch(() => null);
+    if (unduhan !== null && unduhan !== undefined) json = unduhan;
+  }
+  if (
+    json !== null &&
+    typeof json === "object" &&
+    ((json as Record<string, unknown>).success === false ||
+      (json as Record<string, unknown>).status === "failed")
   ) {
     throw new Error(
       "Datalab gagal membaca foto ini. Coba foto ulang dengan cahaya cukup.",
     );
   }
-  const baris = cariBaris(json);
-  if (baris === null) {
-    throw new Error("Hasil Datalab tidak berisi baris tamu yang terbaca.");
+  // Log debug sementara: hanya bentuk respons, BUKAN isinya —
+  // tidak pernah me-log kunci atau data tamu. Dipakai untuk membedakan
+  // "field ekstraksi tidak ada" vs "ekstraksi kosong (0 baris)".
+  if (json !== null && typeof json === "object") {
+    const obj = json as Record<string, unknown>;
+    const ekstraksi = obj.extraction_schema_json;
+    console.log(
+      "[catetamu] OCR Datalab debug:",
+      JSON.stringify({
+        status: typeof obj.status === "string" ? obj.status : null,
+        kunciRespons: Object.keys(obj),
+        adaExtractionSchemaJson: ekstraksi !== undefined && ekstraksi !== null,
+        panjangExtractionSchemaJson:
+          typeof ekstraksi === "string" ? ekstraksi.length : null,
+        adaMarkdown: typeof obj.markdown === "string",
+      }),
+    );
   }
-  return baris;
+  const baris = cariBaris(json);
+  if (baris !== null && baris.length > 0) return baris;
+  // Pengaman: bila field ekstraksi absen, uraikan teks OCR-nya.
+  const teks =
+    json !== null && typeof json === "object"
+      ? (typeof (json as Record<string, unknown>).markdown === "string"
+          ? String((json as Record<string, unknown>).markdown)
+          : "") ||
+        teksDariJson((json as Record<string, unknown>).json)
+      : "";
+  const dariTeks = teks ? uraikanBarisDariTeks(teks) : [];
+  if (dariTeks.length > 0) {
+    console.log(
+      "[catetamu] OCR Datalab: ekstraksi terstruktur kosong/absen, dipakai uraian teks:",
+      dariTeks.length,
+      "baris",
+    );
+    return dariTeks;
+  }
+  if (baris !== null) {
+    throw new Error(
+      "Hasil Datalab tidak berisi baris tamu yang terbaca (ekstraksi kosong, 0 baris).",
+    );
+  }
+  throw new Error(
+    "Hasil Datalab tidak berisi baris tamu yang terbaca (field ekstraksi tidak ditemukan di respons).",
+  );
 }
 
 /** Cadangan PRD: Gemini AI Studio (model vision Gemini). */

@@ -60,7 +60,7 @@ node dist/server.mjs
 | `GEMINI_API_KEY` | – | Key Gemini milik server (cadangan) |
 | `GOOGLE_VISION_API_KEY` | – | Key Google Vision milik server (cadangan) |
 | `CATETAMU_MODEL_GEMINI` | `gemini-2.0-flash` | Model Gemini untuk jalur cadangan |
-| `DATALAB_API_URL` | alamat API Marker Datalab | Alamat API Datalab (bawaan: endpoint Marker Datalab `api/v1/marker`) |
+| `DATALAB_API_URL` | alamat API Extract Datalab | Alamat API Datalab (bawaan: endpoint Extract Datalab `api/v1/extract`) |
 
 Contoh lengkap ada di `.env.example`. Server membaca variabel dari
 lingkungan proses (PM2/Supervisor mengaturnya), bukan dari berkas
