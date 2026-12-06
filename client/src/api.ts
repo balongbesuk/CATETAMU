@@ -44,6 +44,20 @@ export function simpanSudahMasuk() {
   }
 }
 
+// Penanda di atas HANYA berarti "perangkat ini pernah masuk" — ia
+// bukan bukti sesi masih berlaku. Karena itu ia wajib dihapus setiap
+// kali sesi berakhir (keluar, atau galat 401): kalau tidak, kode yang
+// membaca penanda ini — mis. bukaPembelian() — akan mengira pengguna
+// masih masuk padahal tokennya sudah dihapus, lalu mengambil cabang
+// yang salah (buka Pengaturan alih-alih Daftar).
+export function hapusSudahMasuk() {
+  try {
+    window.localStorage.removeItem(KUNCI_SUDAH_MASUK);
+  } catch {
+    // Abaikan: penanda basi akan ditimpa saat masuk berikutnya.
+  }
+}
+
 export function ambilTokenSesi(): string | null {
   try {
     return window.localStorage.getItem(KUNCI_TOKEN);

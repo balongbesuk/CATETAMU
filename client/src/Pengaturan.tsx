@@ -770,7 +770,16 @@ export function PengaturanServer() {
   );
 }
 
-export function HalamanPengaturan() {
+export function HalamanPengaturan({
+  sorotPaket = false,
+  onSorotPaketSelesai,
+}: {
+  // Dari tombol "Pilih paket ini": begitu halaman ini dibuka, gulir
+  // langsung ke seksi Paket Berbayar supaya pengguna tidak harus
+  // mencari tombol "Beli Paket Ini" di bawah.
+  sorotPaket?: boolean;
+  onSorotPaketSelesai?: () => void;
+}) {
   const queryClient = useQueryClient();
   const pengaturan = useQuery({
     queryKey: ["settings"],
@@ -788,6 +797,18 @@ export function HalamanPengaturan() {
   const [paketDibeli, setPaketDibeli] = useState<Paket | null>(null);
   const [suksesBeli, setSuksesBeli] = useState("");
   const [galatBatal, setGalatBatal] = useState("");
+
+  // Datang dari tombol "Pilih paket ini": gulir ke seksi Paket
+  // Berbayar begitu datanya termuat (efek menunggu `pengaturan.data`
+  // supaya seksi sudah ada di DOM), lalu beri tahu App supaya
+  // kunjungan Pengaturan berikutnya mulai dari atas lagi.
+  useEffect(() => {
+    if (!sorotPaket || pengaturan.isPending || !pengaturan.data) return;
+    document
+      .getElementById("bagian-paket")
+      ?.scrollIntoView({ behavior: "auto", block: "start" });
+    onSorotPaketSelesai?.();
+  }, [sorotPaket, pengaturan.isPending, pengaturan.data, onSorotPaketSelesai]);
 
   const batalkan = useMutation({
     mutationFn: api.cancelPurchaseRequest,
@@ -899,7 +920,7 @@ export function HalamanPengaturan() {
         </p>
       </section>
 
-      <section aria-label="Paket berbayar" className="mt-6">
+      <section aria-label="Paket berbayar" id="bagian-paket" className="mt-6">
         <h3 className="font-serif text-xl font-bold">Paket Berbayar</h3>
         <p className="mt-1 text-sm text-redup">
           Pembayaran dilakukan via transfer bank dan diverifikasi manual

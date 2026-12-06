@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import {
   Banknote,
@@ -28,10 +28,12 @@ import {
 import type { Actions } from "../../server/src/actions";
 import {
   ambilSudahMasuk,
+  ambilTokenSesi,
   api,
   cekModePemilik,
   cekModeServer,
   EVENT_SESI_BERAKHIR,
+  hapusSudahMasuk,
   simpanKeluargaAktif,
   simpanTokenSesi,
 } from "./api";
@@ -647,6 +649,11 @@ export function App() {
   // langsung buka Pengaturan → Paket Berbayar (bukan dashboard).
   const [bukaPengaturanSetelahMasuk, setBukaPengaturanSetelahMasuk] =
     useState(false);
+  // Minta HalamanPengaturan menggulir ke seksi Paket Berbayar begitu
+  // dibuka lewat tombol "Pilih paket ini" (dari landing atau setelah
+  // masuk). Dihapus begitu pengguliran dilakukan, supaya kunjungan
+  // Pengaturan biasa tetap mulai dari atas.
+  const [sorotPaket, setSorotPaket] = useState(false);
   // Pesan yang tampil di halaman Masuk tunggal bila sesi berakhir di
   // tengah jalan (galat 401 dari aksi data).
   const [pesanSesi, setPesanSesi] = useState("");
@@ -702,6 +709,10 @@ export function App() {
     function saatSesiBerakhir() {
       simpanTokenSesi(null);
       simpanKeluargaAktif(null);
+      // Penanda "pernah masuk" ikut dihapus: kalau tidak, tombol
+      // "Pilih paket ini" di landing tetap mengira pengguna sudah masuk
+      // (lihat hapusSudahMasuk).
+      hapusSudahMasuk();
       setPesanSesi("Sesi berakhir, silakan masuk lagi.");
       setModeMasuk("masuk");
       setVersiSesi((v) => v + 1);
@@ -716,13 +727,27 @@ export function App() {
   // Pengunjung yang sudah punya sesi (atau cookie pemilik) dan pernah
   // masuk di perangkat ini langsung diarahkan ke aplikasi begitu
   // gerbang selesai memeriksa; pengunjung baru tetap di halaman depan.
+  //
+  // Pengarahan ini HANYA SEKALI, pada pemeriksaan gerbang pertama
+  // setelah halaman dimuat — bukan setiap kali tampilan berubah.
+  // Sebelumnya efek ini berjalan tiap kali `tampilan` menjadi "depan",
+  // sehingga pengguna yang sudah masuk tidak pernah bisa melihat
+  // landing lagi: tombol "Halaman Depan" di sidebar langsung
+  // memantulkannya kembali ke aplikasi, dan tombol "Pilih paket ini"
+  // di landing pun tidak pernah bisa diklik oleh pengguna masuk.
+  // Sekarang, setelah pengarahan awal, pengguna masuk boleh membuka
+  // landing lewat "Halaman Depan" dan tetap di sana sampai ia menekan
+  // "Buka Dashboard" (atau "Pilih paket ini").
+  const arahkanAwalSudah = useRef(false);
   useEffect(() => {
     if (
       gerbang &&
       gerbang !== "tanpa-sesi" &&
       tampilan === "depan" &&
-      (ambilSudahMasuk() || gerbang === "pemilik")
+      (ambilSudahMasuk() || gerbang === "pemilik") &&
+      !arahkanAwalSudah.current
     ) {
+      arahkanAwalSudah.current = true;
       setTampilan("aplikasi");
     }
   }, [gerbang, tampilan]);
@@ -825,6 +850,15 @@ export function App() {
   // diarahkan ke Daftar dulu, lalu otomatis ke pembelian setelah
   // berhasil masuk. Pemilik aplikasi diarahkan ke seksi Paket & Harga
   // di Panel Pemilik.
+  //
+  // "Sudah masuk" di sini diputuskan dari token sesi yang masih
+  // tersimpan (bukti sesi sungguhan) — penanda localStorage
+  // `catetamu_sudah_masuk` hanya dipakai sebagai cadangan untuk mode
+  // perangkat tanpa akun. Sebelum perbaikan ini, cabang masuk hanya
+  // membaca penanda itu, dan karena penanda tidak pernah dihapus saat
+  // keluar, pengunjung yang baru saja keluar tetap dianggap masuk:
+  // tombol membuka Pengaturan alih-alih Daftar, dan redirect ke
+  // pembelian tidak pernah dipasang.
   function bukaPembelian() {
     if (modePemilik) {
       setBagianPemilik("paket");
@@ -833,7 +867,8 @@ export function App() {
       setTampilan("aplikasi");
       return;
     }
-    if (ambilSudahMasuk()) {
+    if (ambilTokenSesi() !== null || ambilSudahMasuk()) {
+      setSorotPaket(true);
       setTab("pengaturan");
       setDetail(null);
       setTampilan("aplikasi");
@@ -875,6 +910,7 @@ export function App() {
             setTab("akun");
           } else if (bukaPengaturanSetelahMasuk) {
             setBukaPengaturanSetelahMasuk(false);
+            setSorotPaket(true);
             setTab("pengaturan");
           } else {
             setTab("dashboard");
@@ -1131,7 +1167,10 @@ export function App() {
               onKeluar={keluarPemilik}
             />
           ) : (
-            <HalamanPengaturan />
+            <HalamanPengaturan
+              sorotPaket={sorotPaket}
+              onSorotPaketSelesai={() => setSorotPaket(false)}
+            />
           )}
           {!modePemilik && (
             <p className="mt-8 text-center lg:hidden">

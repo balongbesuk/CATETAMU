@@ -6,6 +6,7 @@ import {
 ambilKeluargaAktif,
 ambilTokenSesi,
 api,
+hapusSudahMasuk,
 simpanKeluargaAktif,
 simpanTokenSesi,
 type ApiResponse,
@@ -243,6 +244,9 @@ export function HalamanAkun({
     onSettled: () => {
       simpanTokenSesi(null);
       simpanKeluargaAktif(null);
+      // Penanda "pernah masuk" ikut dihapus: kalau tidak, kunjungan
+      // berikutnya masih dianggap sudah masuk (lihat hapusSudahMasuk).
+      hapusSudahMasuk();
       void queryClient.invalidateQueries();
       onSesiBerubah();
     },

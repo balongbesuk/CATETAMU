@@ -19,6 +19,7 @@ import type { Actions } from "../../server/src/actions";
 import {
   ambilTokenSesi,
   api,
+  hapusSudahMasuk,
   simpanKeluargaAktif,
   simpanSudahMasuk,
   simpanTokenSesi,
@@ -446,6 +447,9 @@ export function HalamanMasuk({
     onSettled: () => {
       simpanTokenSesi(null);
       simpanKeluargaAktif(null);
+      // Penanda "pernah masuk" ikut dihapus: kalau tidak, kunjungan
+      // berikutnya masih dianggap sudah masuk (lihat hapusSudahMasuk).
+      hapusSudahMasuk();
       void queryClient.invalidateQueries();
     },
   });
