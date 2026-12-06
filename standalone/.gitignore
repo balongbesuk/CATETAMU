@@ -1,0 +1,7 @@
+node_modules/
+.build-src/
+public/
+dist/
+data/
+.env
+*.log

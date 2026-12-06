@@ -1,0 +1,452 @@
+// Server HTTP mandiri CATETAMU — pengganti worker Muse.
+//
+// Satu proses Node/Bun ini melayani semuanya:
+//   POST /actions        -> seluruh aksi aplikasi (protokol yang sama
+//                           seperti klien Muse: {action, args} ->
+//                           {data} / {error})
+//   GET  /files/<key>    -> foto scan, bukti transfer, foto sampul
+//                           dari penyimpanan berkas lokal
+//   GET  /pemilik?kunci= -> membuka mode pemilik di peramban ini
+//                           (cookie) — lihat "Keamanan" di README
+//   GET  /healthz        -> pemeriksaan kesehatan proses
+//   GET  /*              -> aplikasi web (hasil build klien di public/)
+//
+// Database: SQLite lokal (data/catetamu.db) lewat @libsql/client +
+// drizzle, skema & logika bisnis PERSIS dari server/src — tidak ada
+// logika yang ditulis ulang di sini.
+//
+// Keamanan mode publik (CATETAMU_KUNCI_PEMILIK terisi):
+// - Aksi fasilitas pemilik (panel pemilik, pengaturan paket, API key,
+//   verifikasi pembayaran, pengumuman, template undangan) hanya boleh
+//   dipanggil dari peramban yang sudah membuka mode pemilik.
+// - Aksi lain di luar daftar publik hanya boleh dipanggil dengan sesi
+//   login yang sah atau mode pemilik — tanpa itu, mode "pemilik
+//   perangkat" khas pemakaian lokal Muse TIDAK berlaku, agar data
+//   keluarga bawaan tidak terbuka ke internet.
+// - Aksi publik: daftar/masuk akun, halaman undangan tamu + RSVP,
+//   daftar template, pengumuman, dan pengaturan umum untuk halaman
+//   depan (harga paket).
+// Bila CATETAMU_KUNCI_PEMILIK kosong, server berjalan dalam mode lokal
+// (semua aksi terbuka seperti di perangkat sendiri) — hanya untuk
+// pengujian di mesin sendiri, JANGAN dipakai di internet.
+
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { extname, join, normalize } from "node:path";
+import { createClient } from "@libsql/client";
+import { drizzle } from "drizzle-orm/libsql";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { jalankanMigrasi } from "./migrate";
+import { buatCtx } from "./runtime";
+
+// ---------- Konfigurasi ----------
+
+const PORT = Number(process.env.PORT ?? 8787);
+const HOST = process.env.HOST ?? "127.0.0.1";
+const KUNCI_PEMILIK = process.env.CATETAMU_KUNCI_PEMILIK ?? "";
+const BATAS_BODY = 30 * 1024 * 1024; // foto base64 sampai ±20 jt karakter
+
+// ---------- Persiapan sumber, database, migrasi ----------
+//
+// Dari sumber (bun server.ts): salinan sumber .build-src disiapkan
+// dulu oleh setup.mjs. Dari bundle (node dist/server.mjs): kode aksi
+// sudah menyatu di dalam bundle, jadi yang dibutuhkan hanya lokasi
+// folder standalone — dari CATETAMU_DIR, atau folder kerja proses
+// (PM2/Supervisor menjalankan proses dari folder standalone).
+
+declare const __CATETAMU_TERBUNDEL__: boolean | undefined;
+const TERBUNDEL =
+  typeof __CATETAMU_TERBUNDEL__ !== "undefined" && __CATETAMU_TERBUNDEL__;
+
+let DIR_MANDIRI: string;
+if (TERBUNDEL) {
+  DIR_MANDIRI = process.env.CATETAMU_DIR ?? process.cwd();
+} else {
+  const setup = await import("./setup.mjs");
+  setup.siapkanSemua();
+  DIR_MANDIRI = process.env.CATETAMU_DIR ?? setup.DIR_MANDIRI;
+}
+const DIR_INDUK = join(DIR_MANDIRI, "..");
+const DIR_DATA = process.env.CATETAMU_DATA_DIR ?? join(DIR_MANDIRI, "data");
+const DIR_FILES = join(DIR_DATA, "files");
+const DIR_PUBLIC =
+  process.env.CATETAMU_PUBLIC_DIR ?? join(DIR_MANDIRI, "public");
+mkdirSync(DIR_FILES, { recursive: true });
+
+const { Actions } = (await import("./.build-src/server/src/actions.ts")) as {
+  Actions: Record<
+    string,
+    {
+      request: z.ZodType;
+      response: z.ZodType;
+      handler: (ctx: never, args: never) => Promise<unknown>;
+    }
+  >;
+};
+const schema = await import("./.build-src/server/src/schema.ts");
+
+const clientDb = createClient({ url: `file:${join(DIR_DATA, "catetamu.db")}` });
+const migrasiBaru = await jalankanMigrasi(clientDb, join(DIR_INDUK, "drizzle"));
+const db = drizzle(clientDb, { schema });
+
+async function ambilKunciOcr(): Promise<Map<string, string>> {
+  const baris = await db.select().from(schema.kredensialOcr);
+  return new Map(baris.map((b) => [b.penyedia, b.kunci]));
+}
+
+const ctx = buatCtx({ db, dirFiles: DIR_FILES, ambilKunciOcr });
+
+// ---------- Gerbang keamanan ----------
+
+const AKSI_PUBLIK = new Set([
+  "registerAccount",
+  "loginAccount",
+  "logoutAccount",
+  "getMyAccount",
+  "getSettings",
+  "getAnnouncements",
+  "listInvitationTemplates",
+  "getPublicInvitation",
+  "submitRsvp",
+]);
+
+const AKSI_PEMILIK = new Set([
+  "updatePlanSettings",
+  "saveApiKey",
+  "deleteApiKey",
+  "approvePurchaseRequest",
+  "rejectPurchaseRequest",
+  "grantPlan",
+  "getOwnerDashboard",
+  "listFamilies",
+  "setFamilyStatus",
+  "resetFamilyAccess",
+  "cancelSubscription",
+  "listActiveSubscriptions",
+  "listFamilyEvents",
+  "getOwnerReport",
+  "listAllTickets",
+  "setTicketStatus",
+  "requestDataConsent",
+  "viewTicketFamilyData",
+  "listAnnouncements",
+  "createAnnouncement",
+  "deleteAnnouncement",
+  "updateInvitationSettings",
+]);
+
+const NAMA_COOKIE_PEMILIK = "catetamu_pemilik";
+
+function hashPemilik(nilai: string): string {
+  return createHash("sha256").update(`catetamu-pemilik:${nilai}`).digest("hex");
+}
+
+function bandingAman(a: string, b: string): boolean {
+  const ba = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ba.length === bb.length && timingSafeEqual(ba, bb);
+}
+
+function cookieDari(req: IncomingMessage, nama: string): string | null {
+  const mentah = req.headers.cookie;
+  if (!mentah) return null;
+  for (const pasang of mentah.split(";")) {
+    const [k, ...sisa] = pasang.trim().split("=");
+    if (k === nama) return decodeURIComponent(sisa.join("="));
+  }
+  return null;
+}
+
+function adalahPemilik(req: IncomingMessage): boolean {
+  if (!KUNCI_PEMILIK) return false;
+  const nilai = cookieDari(req, NAMA_COOKIE_PEMILIK);
+  return nilai !== null && bandingAman(nilai, hashPemilik(KUNCI_PEMILIK));
+}
+
+async function sesiValid(token: unknown): Promise<boolean> {
+  if (typeof token !== "string" || token.length === 0) return false;
+  try {
+    const baris = await db
+      .select()
+      .from(schema.sesiPengguna)
+      .where(eq(schema.sesiPengguna.token, token));
+    const sesi = baris[0];
+    return sesi !== undefined && sesi.berakhirPada.getTime() > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+// ---------- Utilitas HTTP ----------
+
+function kirimJson(res: ServerResponse, status: number, isi: unknown) {
+  const body = JSON.stringify(isi);
+  res.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "content-length": Buffer.byteLength(body),
+  });
+  res.end(body);
+}
+
+async function bacaBody(req: IncomingMessage): Promise<string> {
+  const potongan: Buffer[] = [];
+  let total = 0;
+  for await (const potong of req) {
+    const buf = Buffer.isBuffer(potong) ? potong : Buffer.from(potong as Uint8Array);
+    total += buf.length;
+    if (total > BATAS_BODY) {
+      throw new Error("Ukuran permintaan melebihi batas 30 MB.");
+    }
+    potongan.push(buf);
+  }
+  return Buffer.concat(potongan).toString("utf8");
+}
+
+const MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".txt": "text/plain; charset=utf-8",
+  ".map": "application/json",
+  ".woff2": "font/woff2",
+};
+
+function layaniBerkasStatis(
+  res: ServerResponse,
+  jalur: string,
+  contentType: string,
+  cache: string,
+) {
+  const isi = readFileSync(jalur);
+  res.writeHead(200, {
+    "content-type": contentType,
+    "content-length": isi.length,
+    "cache-control": cache,
+  });
+  res.end(isi);
+}
+
+// ---------- Penanganan aksi ----------
+
+async function tanganiAksi(req: IncomingMessage, res: ServerResponse) {
+  let body: { action?: unknown; args?: unknown };
+  try {
+    body = JSON.parse(await bacaBody(req)) as typeof body;
+  } catch (e) {
+    kirimJson(res, 400, {
+      error: e instanceof Error ? e.message : "Isi permintaan bukan JSON.",
+    });
+    return;
+  }
+  const nama = typeof body.action === "string" ? body.action : "";
+  const args =
+    body.args !== null && typeof body.args === "object"
+      ? (body.args as Record<string, unknown>)
+      : {};
+  const spec = Actions[nama];
+  if (!spec) {
+    kirimJson(res, 404, { error: `Aksi tidak dikenal: ${nama || "(kosong)"}` });
+    return;
+  }
+
+  if (KUNCI_PEMILIK) {
+    const pemilik = adalahPemilik(req);
+    const perluPemilik =
+      AKSI_PEMILIK.has(nama) ||
+      (nama === "replyTicket" && args.penulis === "pemilik");
+    if (perluPemilik && !pemilik) {
+      kirimJson(res, 403, {
+        error:
+          "Aksi ini khusus pemilik aplikasi. Pemilik: buka /pemilik?kunci=KUNCI_PEMILIK sekali di peramban ini untuk membuka Panel Pemilik.",
+      });
+      return;
+    }
+    if (!perluPemilik && !AKSI_PUBLIK.has(nama) && !pemilik) {
+      if (!(await sesiValid(args.tokenSesi))) {
+        kirimJson(res, 401, {
+          error:
+            "Silakan masuk terlebih dahulu. Mode tanpa login (pemilik perangkat) tidak berlaku pada server publik.",
+        });
+        return;
+      }
+    }
+  }
+
+  const terurai = spec.request.safeParse(args);
+  if (!terurai.success) {
+    kirimJson(res, 400, {
+      error: `invalid args: ${JSON.stringify(terurai.error.issues)}`,
+    });
+    return;
+  }
+
+  let hasil: unknown;
+  try {
+    hasil = await spec.handler(ctx as never, terurai.data as never);
+  } catch (e) {
+    kirimJson(res, 400, {
+      error: e instanceof Error ? e.message : "Aksi gagal dijalankan.",
+    });
+    return;
+  }
+  try {
+    const valid = spec.response.parse(hasil);
+    kirimJson(res, 200, { data: valid });
+  } catch (e) {
+    console.error(`[catetamu] Validasi respons aksi ${nama} gagal:`, e);
+    kirimJson(res, 500, {
+      error: `response validation failed: ${e instanceof Error ? e.message : String(e)}`,
+    });
+  }
+}
+
+// ---------- Server ----------
+
+const server = createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+    const path = url.pathname;
+
+    if (req.method === "POST" && path === "/actions") {
+      await tanganiAksi(req, res);
+      return;
+    }
+
+    if (req.method === "GET" && path === "/healthz") {
+      kirimJson(res, 200, { ok: true, layanan: "catetamu-mandiri" });
+      return;
+    }
+
+    if (req.method === "GET" && path === "/pemilik") {
+      const kunci = url.searchParams.get("kunci") ?? "";
+      if (KUNCI_PEMILIK && bandingAman(hashPemilik(kunci), hashPemilik(KUNCI_PEMILIK))) {
+        const aman =
+          req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
+        res.writeHead(302, {
+          "set-cookie": `${NAMA_COOKIE_PEMILIK}=${hashPemilik(KUNCI_PEMILIK)}; Path=/; Max-Age=${30 * 24 * 3600}; HttpOnly; SameSite=Lax${aman}`,
+          location: "/",
+        });
+        res.end();
+      } else {
+        res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
+        res.end("Kunci pemilik tidak cocok.");
+      }
+      return;
+    }
+
+    if (req.method === "GET" && path === "/pemilik/keluar") {
+      res.writeHead(302, {
+        "set-cookie": `${NAMA_COOKIE_PEMILIK}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`,
+        location: "/",
+      });
+      res.end();
+      return;
+    }
+
+    if ((req.method === "GET" || req.method === "HEAD") && path.startsWith("/files/")) {
+      const kunciBerkas = decodeURIComponent(path.slice("/files/".length));
+      const bagian = kunciBerkas
+        .split("/")
+        .filter((b) => b.length > 0 && b !== "." && b !== "..");
+      const jalur = join(DIR_FILES, ...bagian);
+      if (bagian.length === 0 || !existsSync(jalur) || !statSync(jalur).isFile()) {
+        kirimJson(res, 404, { error: "Berkas tidak ditemukan." });
+        return;
+      }
+      let tipe = "application/octet-stream";
+      try {
+        const meta = JSON.parse(readFileSync(`${jalur}.meta.json`, "utf8")) as {
+          contentType?: string;
+        };
+        if (meta.contentType) tipe = meta.contentType;
+      } catch {
+        tipe = MIME[extname(jalur).toLowerCase()] ?? tipe;
+      }
+      const isi = readFileSync(jalur);
+      res.writeHead(200, {
+        "content-type": tipe,
+        "content-length": isi.length,
+        "cache-control": "private, max-age=86400",
+      });
+      res.end(req.method === "HEAD" ? undefined : isi);
+      return;
+    }
+
+    if (req.method === "GET" || req.method === "HEAD") {
+      const relatif = normalize(decodeURIComponent(path)).replace(/^[/\\]+/, "");
+      const jalur = join(DIR_PUBLIC, relatif);
+      if (
+        relatif &&
+        !relatif.startsWith("..") &&
+        existsSync(jalur) &&
+        statSync(jalur).isFile()
+      ) {
+        layaniBerkasStatis(
+          res,
+          jalur,
+          MIME[extname(jalur).toLowerCase()] ?? "application/octet-stream",
+          path.startsWith("/assets/")
+            ? "public, max-age=31536000, immutable"
+            : "no-cache",
+        );
+        return;
+      }
+      const indexHtml = join(DIR_PUBLIC, "index.html");
+      if (existsSync(indexHtml)) {
+        layaniBerkasStatis(res, indexHtml, "text/html; charset=utf-8", "no-cache");
+        return;
+      }
+      res.writeHead(503, { "content-type": "text/plain; charset=utf-8" });
+      res.end(
+        "Aplikasi web belum dibangun. Jalankan `bun run build` di folder standalone/ terlebih dahulu.",
+      );
+      return;
+    }
+
+    kirimJson(res, 405, { error: "Metode tidak didukung." });
+  } catch (e) {
+    console.error("[catetamu] Galat server:", e);
+    if (!res.headersSent) {
+      kirimJson(res, 500, { error: "Terjadi kesalahan pada server." });
+    } else {
+      res.end();
+    }
+  }
+});
+
+server.listen(PORT, HOST, async () => {
+  const kunciDb = await ambilKunciOcr().catch(() => new Map<string, string>());
+  const adaKunci = (p: string, env: string | undefined) =>
+    kunciDb.has(p) || (env !== undefined && env.trim().length > 0);
+  console.log("CATETAMU versi mandiri berjalan.");
+  console.log(`  Alamat      : http://${HOST}:${PORT}`);
+  console.log(`  Database    : ${join(DIR_DATA, "catetamu.db")}`);
+  console.log(`  Berkas foto : ${DIR_FILES}`);
+  if (migrasiBaru.length > 0) {
+    console.log(`  Migrasi baru: ${migrasiBaru.join(", ")}`);
+  }
+  console.log(
+    `  OCR         : Datalab ${adaKunci("datalab", process.env.DATALAB_API_KEY) ? "siap" : "belum ada key"} · Gemini ${adaKunci("gemini", process.env.GEMINI_API_KEY) ? "siap" : "belum ada key"} · Google Vision ${adaKunci("google_vision", process.env.GOOGLE_VISION_API_KEY) ? "siap" : "belum ada key"}`,
+  );
+  if (KUNCI_PEMILIK) {
+    console.log(
+      "  Mode        : PUBLIK — aksi pemilik & data keluarga digerbangi kunci pemilik + login.",
+    );
+    console.log(
+      "  Pemilik     : buka /pemilik?kunci=<CATETAMU_KUNCI_PEMILIK> sekali di peramban pemilik.",
+    );
+  } else {
+    console.log(
+      "  Mode        : LOKAL — CATETAMU_KUNCI_PEMILIK kosong, semua aksi terbuka. JANGAN paparkan ke internet.",
+    );
+  }
+});
