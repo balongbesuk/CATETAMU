@@ -29,7 +29,9 @@
   --color-garis: var(--border);
   --color-zamrud: var(--accent);
   --color-zamrud-gelap: var(--accent-strong);
+  --color-zamrud-lembut: var(--accent-soft);
   --color-emas: var(--gold);
+  --color-emas-lembut: var(--gold-soft);
   --color-bahaya: var(--danger);
 }
 
@@ -42,7 +44,9 @@
   --border: #ddd9cb;
   --accent: #166534;
   --accent-strong: #14532d;
+  --accent-soft: #dcefe0;
   --gold: #b45309;
+  --gold-soft: #fdf0d5;
   --danger: #b91c1c;
   --radius: 10px;
   --space-surface: var(--surface);
@@ -61,15 +65,18 @@
     --border: #333a34;
     --accent: #4ade80;
     --accent-strong: #86efac;
+    --accent-soft: #1d2f22;
     --gold: #f0a13c;
+    --gold-soft: #33270f;
     --danger: #f87171;
   }
 }
 
-/* Phone tap targets: at least 32px tall. */
+/* Phone tap targets: at least 44px tall so every control is easy to
+   tap accurately on a small screen. */
 @layer base {
   button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
-    min-height: 2rem;
+    min-height: 2.75rem;
   }
   body {
     background: var(--bg);

@@ -22,6 +22,27 @@ const base = createActionClient<typeof Actions>();
 
 const KUNCI_TOKEN = "catetamu_token_sesi";
 const KUNCI_KELUARGA_AKTIF = "catetamu_keluarga_aktif";
+const KUNCI_SUDAH_MASUK = "catetamu_sudah_masuk";
+
+// Penanda perangkat ini sudah melewati halaman depan / halaman masuk
+// (login akun atau masuk sebagai pemilik perangkat). Selama penanda
+// ada, aplikasi langsung membuka dashboard seperti sebelumnya; halaman
+// depan tetap dapat dibuka lagi dari menu samping / menu Akun.
+export function ambilSudahMasuk(): boolean {
+  try {
+    return window.localStorage.getItem(KUNCI_SUDAH_MASUK) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function simpanSudahMasuk() {
+  try {
+    window.localStorage.setItem(KUNCI_SUDAH_MASUK, "1");
+  } catch {
+    // Abaikan: halaman depan akan tampil lagi pada kunjungan berikut.
+  }
+}
 
 export function ambilTokenSesi(): string | null {
   try {

@@ -1,6 +1,61 @@
+import { Leaf } from "lucide-react";
 import type { ApiResponse } from "./api";
 import type { api } from "./api";
 import { formatRupiah, formatTanggal } from "./lib";
+
+/** Logo CATETAMU: tanda daun hijau dalam kotak membulat + nama aplikasi. */
+export function LogoCatetamu({ ringkas = false }: { ringkas?: boolean }) {
+  return (
+    <span className="flex items-center gap-2.5">
+      <span
+        aria-hidden="true"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-zamrud-gelap text-white dark:text-[#10240f]"
+      >
+        <Leaf className="h-6 w-6" strokeWidth={2.2} />
+      </span>
+      {!ringkas && (
+        <span className="leading-tight">
+          <span className="block text-xl font-extrabold tracking-tight">
+            CATETAMU
+          </span>
+          <span className="block text-xs text-redup">Manajemen Acara</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+const WARNA_AVATAR = [
+  "bg-zamrud-lembut text-zamrud-gelap",
+  "bg-emas-lembut text-emas",
+  "bg-[#e3e9f7] text-[#34518f] dark:bg-[#232c42] dark:text-[#a9bde8]",
+  "bg-[#f7e3e3] text-[#8f3434] dark:bg-[#3a2323] dark:text-[#e8a9a9]",
+];
+
+/** Lingkaran inisial nama ala mockup dashboard (maks. 2 huruf). */
+export function InisialNama({
+  nama,
+  indeks = 0,
+}: {
+  nama: string;
+  indeks?: number;
+}) {
+  const inisial = nama
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((k) => k.charAt(0).toUpperCase())
+    .join("");
+  const warna = WARNA_AVATAR[Math.abs(indeks) % WARNA_AVATAR.length];
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold ${warna}`}
+    >
+      {inisial || "?"}
+    </span>
+  );
+}
 
 export type Kandidat = ApiResponse<
   typeof api,

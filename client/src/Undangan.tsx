@@ -535,11 +535,7 @@ export function HalamanUndanganPublik({ tokenAwal }: { tokenAwal: string }) {
 
 // ---------- Panel pemilik acara: undangan digital ----------
 
-function pesanUndangan(
-  namaTamu: string | null,
-  acaraNama: string,
-  token: string,
-): string {
+function pesanUndangan(namaTamu: string | null, token: string): string {
   return [
     "Assalamu'alaikum warahmatullahi wabarakatuh.",
     "",
@@ -621,12 +617,10 @@ interface CatatanBebas {
 function BarisTamuUndangan({
   tamu,
   acaraId,
-  acaraNama,
   catatanBebas,
 }: {
   tamu: TamuUndangan;
   acaraId: number;
-  acaraNama: string;
   catatanBebas: CatatanBebas[];
 }) {
   const queryClient = useQueryClient();
@@ -781,7 +775,7 @@ function BarisTamuUndangan({
         />
         <TombolSalinKode kode={tamu.token} />
         <a
-          href={tautanWhatsApp(pesanUndangan(tamu.nama, acaraNama, tamu.token))}
+          href={tautanWhatsApp(pesanUndangan(tamu.nama, tamu.token))}
           target="_blank"
           rel="noreferrer"
           className="rounded-lg border-2 border-zamrud-gelap px-3 py-1.5 text-sm font-semibold text-zamrud-gelap"
@@ -1377,7 +1371,7 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
               <TombolSalinKode kode={undanganAda.token} />
               <a
                 href={tautanWhatsApp(
-                  pesanUndangan(null, acaraNama, undanganAda.token),
+                  pesanUndangan(null, undanganAda.token),
                 )}
                 target="_blank"
                 rel="noreferrer"
@@ -1551,7 +1545,6 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
                     key={t.id}
                     tamu={t}
                     acaraId={acaraId}
-                    acaraNama={acaraNama}
                     catatanBebas={catatanBebas}
                   />
                 ))}

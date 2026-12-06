@@ -1790,6 +1790,16 @@ export const Actions = {
         .nullable(),
       acara: z.array(acaraRingkas),
       acaraTerdekat: acaraRingkas.nullable(),
+      tamuTerbaru: z.array(
+        z.object({
+          catatanId: z.number(),
+          nama: z.string(),
+          alamat: z.string(),
+          nominal: z.number(),
+          acaraId: z.number(),
+          acaraNama: z.string(),
+        }),
+      ),
       acaraDibantu: z.array(keanggotaanRingkas),
       drafScan: z.array(
         drafScanRingkas.extend({
@@ -1875,6 +1885,17 @@ export const Actions = {
           : null,
         acara: daftar,
         acaraTerdekat: mendatang[0] ?? null,
+        tamuTerbaru: [...catatanRows]
+          .sort((a, b) => b.id - a.id)
+          .slice(0, 8)
+          .map((c) => ({
+            catatanId: c.id,
+            nama: c.nama,
+            alamat: c.alamat,
+            nominal: c.nominal,
+            acaraId: c.acaraId,
+            acaraNama: acaraById.get(c.acaraId)?.nama ?? "Acara",
+          })),
         acaraDibantu,
         drafScan: drafTampil.map((d) => ({
           scanId: d.scanId,

@@ -1,19 +1,40 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import {
+  Banknote,
+  BarChart3,
+  CalendarDays,
+  Clock,
+  House,
+  LayoutDashboard,
+  PenLine,
+  ScanLine,
+  Search,
+  Settings,
+  UserRound,
+  Users,
+} from "lucide-react";
 import type { Actions } from "../../server/src/actions";
-import { api, simpanKeluargaAktif } from "./api";
+import {
+  ambilSudahMasuk,
+  api,
+  simpanKeluargaAktif,
+  simpanSudahMasuk,
+} from "./api";
 import { DetailAcara, FormulirAcara, KartuAcara } from "./Acara";
 import { BannerPengumuman, HalamanAkun, NotifikasiUndangan } from "./Akun";
+import { HalamanDepan, HalamanMasuk } from "./Beranda";
 import { HalamanCari, HalamanRangkuman } from "./CariRangkuman";
 import { HalamanPengaturan } from "./Pengaturan";
 import { HalamanUndanganPublik } from "./Undangan";
-import { PesanGagal } from "./components";
+import { InisialNama, LogoCatetamu, PesanGagal } from "./components";
 import { formatRupiah, formatTanggal, formatTanggalWaktu } from "./lib";
 
 const FIELDS = actionFields<typeof Actions>();
 
 type Tab = "dashboard" | "acara" | "cari" | "rangkuman" | "akun" | "pengaturan";
+type Tampilan = "depan" | "masuk" | "aplikasi";
 
 interface TujuanDetail {
   acaraId: number;
@@ -22,14 +43,43 @@ interface TujuanDetail {
   scanId: number | null;
 }
 
-const MENU: { id: Tab; label: string }[] = [
-  { id: "dashboard", label: "Dashboard" },
-  { id: "acara", label: "Acara" },
-  { id: "cari", label: "Cari Tamu" },
-  { id: "rangkuman", label: "Rangkuman" },
-  { id: "akun", label: "Akun" },
-  { id: "pengaturan", label: "Pengaturan" },
+const MENU: { id: Tab; label: string; labelPonsel: string; ikon: ReactNode }[] = [
+  { id: "dashboard", label: "Dashboard", labelPonsel: "Beranda", ikon: <LayoutDashboard className="h-5 w-5" /> },
+  { id: "acara", label: "Acara", labelPonsel: "Acara", ikon: <CalendarDays className="h-5 w-5" /> },
+  { id: "cari", label: "Cari Tamu", labelPonsel: "Cari", ikon: <Search className="h-5 w-5" /> },
+  { id: "rangkuman", label: "Rangkuman", labelPonsel: "Ringkasan", ikon: <BarChart3 className="h-5 w-5" /> },
+  { id: "akun", label: "Akun", labelPonsel: "Akun", ikon: <UserRound className="h-5 w-5" /> },
+  { id: "pengaturan", label: "Pengaturan", labelPonsel: "Atur", ikon: <Settings className="h-5 w-5" /> },
 ];
+
+const BULAN_SINGKAT = [
+  "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
+  "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
+];
+
+/** "2026-09-20" -> "20 Sep 2026" untuk kartu ringkas ala mockup. */
+function formatTanggalSingkat(iso: string): string {
+  const [yStr, mStr, dStr] = iso.split("-");
+  const y = Number(yStr);
+  const m = Number(mStr);
+  const d = Number(dStr);
+  if (!y || !m || !d || m < 1 || m > 12) return iso;
+  return `${d} ${BULAN_SINGKAT[m - 1]} ${y}`;
+}
+
+/** Selisih hari tanggal acara (YYYY-MM-DD) terhadap hari ini setempat. */
+function labelSisaHari(tanggal: string): { teks: string; sudahLewat: boolean } {
+  const target = new Date(`${tanggal}T00:00:00`);
+  const kini = new Date();
+  kini.setHours(0, 0, 0, 0);
+  const selisih = Math.round((target.getTime() - kini.getTime()) / 86_400_000);
+  if (Number.isNaN(selisih)) return { teks: "", sudahLewat: false };
+  if (selisih === 0) return { teks: "Hari ini", sudahLewat: false };
+  if (selisih === 1) return { teks: "Besok", sudahLewat: false };
+  if (selisih > 1) return { teks: `${selisih} hari lagi`, sudahLewat: false };
+  if (selisih === -1) return { teks: "Kemarin", sudahLewat: true };
+  return { teks: `${-selisih} hari lalu`, sudahLewat: true };
+}
 
 function Dashboard({
   onBukaAcara,
@@ -63,20 +113,59 @@ function Dashboard({
   }
   const d = dash.data;
   const acaraUtama = d.acaraTerdekat ?? d.acara[0] ?? null;
+  const sisaUtama = acaraUtama ? labelSisaHari(acaraUtama.tanggal) : null;
+
+  const kartuStatistik: {
+    label: string;
+    nilai: string;
+    ikon: ReactNode;
+    sorot?: boolean;
+    chip?: string;
+  }[] = [
+    {
+      label: "Total Acara",
+      nilai: String(d.totalAcara),
+      ikon: <CalendarDays className="h-6 w-6" />,
+      sorot: true,
+    },
+    {
+      label: "Total Tamu",
+      nilai: String(d.totalCatatan),
+      ikon: <Users className="h-6 w-6" />,
+    },
+    {
+      label: "Total Nominal",
+      nilai: formatRupiah(d.totalNominal),
+      ikon: <Banknote className="h-6 w-6" />,
+    },
+    {
+      label: "Acara Terdekat",
+      nilai: acaraUtama ? formatTanggalSingkat(acaraUtama.tanggal) : "—",
+      ikon: <Clock className="h-6 w-6" />,
+      chip: sisaUtama?.teks || undefined,
+    },
+  ];
 
   return (
     <div>
       <BannerPengumuman />
       <NotifikasiUndangan />
+      <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+        Dashboard
+      </h1>
+      <p className="mt-1 text-redup">
+        Selamat datang kembali, berikut ringkasan kegiatan acara{" "}
+        {d.peran === "anggota" ? "yang mengundangmu" : "keluargamu"} hari ini.
+      </p>
       {d.peran === "anggota" && (
-        <p className="mb-3 rounded-lg bg-paper p-3 text-sm leading-relaxed">
+        <p className="mt-3 rounded-lg bg-paper p-3 text-sm leading-relaxed">
           Kamu sedang membuka keluarga <strong>{d.keluargaAktifNama}</strong>{" "}
           sebagai anggota — yang tampil hanya acara yang mengundangmu di
           keluarga ini. Acara milikmu sendiri ada di keluargamu; beralih
           lewat menu Akun.
         </p>
       )}
-      <form onSubmit={kirimCari} className="flex gap-2" role="search">
+      <form onSubmit={kirimCari} className="mt-4 flex gap-2" role="search">
         <input
           {...FIELDS.searchGuests.query}
           value={kata}
@@ -126,26 +215,35 @@ function Dashboard({
         </p>
       )}
 
-      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          ["Total acara", String(d.totalAcara)],
-          ["Tamu tercatat", String(d.totalCatatan)],
-          ["Orang terdata", String(d.totalOrang)],
-          ["Total nominal", formatRupiah(d.totalNominal)],
-        ].map(([label, nilai]) => (
+      <div className="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {kartuStatistik.map((k) => (
           <div
-            key={label}
-            className="rounded-xl border border-garis bg-lembar p-3"
+            key={k.label}
+            className={`flex flex-col items-center rounded-2xl border p-4 text-center shadow-sm ${
+              k.sorot
+                ? "border-zamrud-gelap/25 bg-zamrud-lembut"
+                : "border-garis bg-lembar"
+            }`}
           >
-            <p className="text-xs tracking-wide text-redup uppercase">{label}</p>
-            <p className="mt-1 font-serif text-xl font-bold">{nilai}</p>
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-zamrud-gelap text-white dark:text-[#10240f]">
+              {k.ikon}
+            </span>
+            <p className="mt-2 text-sm text-redup">{k.label}</p>
+            <p className="mt-0.5 text-xl font-extrabold tracking-tight">
+              {k.nilai}
+            </p>
+            {k.chip && (
+              <span className="mt-1.5 rounded-full bg-emas-lembut px-2.5 py-0.5 text-xs font-bold text-emas">
+                {k.chip}
+              </span>
+            )}
           </div>
         ))}
       </div>
-
-      <p className="mt-3 text-sm text-redup">
-        Halaman scan terpakai: {d.scanTerpakai} dari{" "}
-        {d.batasScanGratis.toLocaleString("id-ID")} halaman gratis.
+      <p className="mt-2 text-sm text-redup">
+        Orang terdata: {d.totalOrang} orang · Halaman scan terpakai:{" "}
+        {d.scanTerpakai} dari {d.batasScanGratis.toLocaleString("id-ID")}{" "}
+        halaman gratis.
       </p>
       {d.paketAktif && (
         <p className="mt-1 text-sm font-medium text-zamrud">
@@ -188,6 +286,174 @@ function Dashboard({
           </div>
         </section>
       )}
+
+      <div className="mt-6 grid items-start gap-4 lg:grid-cols-5">
+        <section
+          aria-label="Acara terdekat"
+          className="rounded-2xl border border-garis border-l-4 border-l-zamrud-gelap bg-lembar p-5 shadow-sm lg:col-span-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xl font-extrabold tracking-tight">
+              Acara Terdekat
+            </h2>
+            {acaraUtama && sisaUtama && (
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                  sisaUtama.sudahLewat
+                    ? "bg-paper text-redup"
+                    : "bg-zamrud-gelap text-white dark:text-[#10240f]"
+                }`}
+              >
+                {sisaUtama.sudahLewat ? "Selesai" : "Aktif"}
+              </span>
+            )}
+          </div>
+          {acaraUtama ? (
+            <div className="mt-3">
+              <p className="font-serif text-2xl leading-snug font-bold">
+                {acaraUtama.nama}
+              </p>
+              <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-redup">
+                <span className="flex items-center gap-1.5">
+                  <CalendarDays className="h-4 w-4" />
+                  {formatTanggal(acaraUtama.tanggal)}
+                  {acaraUtama.lokasi ? ` · ${acaraUtama.lokasi}` : ""}
+                </span>
+                {sisaUtama && !sisaUtama.sudahLewat && (
+                  <span className="rounded-full bg-emas-lembut px-2.5 py-0.5 text-xs font-bold text-emas">
+                    {sisaUtama.teks}
+                  </span>
+                )}
+              </p>
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <div>
+                  <p className="text-sm text-redup">Total Tamu</p>
+                  <p className="text-lg font-extrabold text-zamrud-gelap">
+                    {acaraUtama.jumlahTamu} Tamu
+                  </p>
+                </div>
+                <div>
+                  <p className="text-sm text-redup">Total Nominal</p>
+                  <p className="text-lg font-extrabold text-zamrud-gelap">
+                    {formatRupiah(acaraUtama.totalNominal)}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-4 text-right">
+                <button
+                  type="button"
+                  onClick={() => onBukaAcara(acaraUtama.id)}
+                  className="rounded-xl border-2 border-zamrud-gelap px-4 py-2 font-semibold text-zamrud-gelap"
+                >
+                  Lihat Detail
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="mt-3 text-redup">
+              Belum ada acara. Buat acara pertamamu — misalnya khitanan atau
+              pernikahan — lalu pindai buku tamunya halaman demi halaman.
+            </p>
+          )}
+        </section>
+
+        <section
+          aria-label="Daftar tamu terbaru"
+          className="overflow-hidden rounded-2xl border border-garis bg-lembar shadow-sm lg:col-span-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-3">
+            <div>
+              <h2 className="text-xl font-extrabold tracking-tight">
+                Daftar Tamu
+              </h2>
+              <p className="text-sm text-redup">
+                Manajemen data tamu dan donasi — catatan terbaru
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={!acaraUtama}
+                onClick={() => acaraUtama && onAksiCepat(acaraUtama.id, "scan")}
+                className="flex items-center gap-1.5 rounded-lg border-2 border-zamrud-gelap px-3 py-1.5 text-sm font-semibold text-zamrud-gelap disabled:opacity-40"
+              >
+                <ScanLine className="h-4 w-4" /> Pindai Foto
+              </button>
+              <button
+                type="button"
+                disabled={!acaraUtama}
+                onClick={() =>
+                  acaraUtama && onAksiCepat(acaraUtama.id, "manual")
+                }
+                className="flex items-center gap-1.5 rounded-lg bg-zamrud-gelap px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40 dark:text-[#10240f]"
+              >
+                <PenLine className="h-4 w-4" /> Tambah Manual
+              </button>
+            </div>
+          </div>
+          {d.tamuTerbaru.length === 0 ? (
+            <p className="px-5 pb-5 text-redup">
+              Belum ada tamu tercatat. Pindai foto buku tamu atau tambah
+              manual untuk memulai.
+            </p>
+          ) : (
+            <>
+              <div
+                aria-hidden="true"
+                className="hidden grid-cols-[1fr_1fr_auto] gap-3 bg-zamrud-lembut/70 px-5 py-2 pl-16 text-sm font-semibold sm:grid"
+              >
+                <span>Nama</span>
+                <span>Alamat</span>
+                <span>Nominal</span>
+              </div>
+              <ul className="divide-y divide-garis">
+                {d.tamuTerbaru.map((t, i) => (
+                  <li key={t.catatanId}>
+                    <button
+                      type="button"
+                      onClick={() => onBukaAcara(t.acaraId)}
+                      aria-label={`Buka acara ${t.acaraNama} untuk tamu ${t.nama}`}
+                      className="grid w-full grid-cols-[auto_1fr_auto] items-center gap-3 px-5 py-3 text-left sm:grid-cols-[auto_1fr_1fr_auto]"
+                    >
+                      <InisialNama nama={t.nama} indeks={i} />
+                      <span className="min-w-0">
+                        <span className="block truncate font-bold">
+                          {t.nama}
+                        </span>
+                        <span className="block truncate text-sm text-redup sm:hidden">
+                          {t.alamat}
+                        </span>
+                        <span className="block truncate text-xs text-redup">
+                          {t.acaraNama}
+                        </span>
+                      </span>
+                      <span className="hidden truncate text-sm sm:block">
+                        {t.alamat}
+                      </span>
+                      <span className="font-extrabold whitespace-nowrap">
+                        {formatRupiah(t.nominal)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm text-redup">
+                <span>
+                  Menampilkan {d.tamuTerbaru.length} catatan terbaru dari{" "}
+                  {d.totalCatatan} tamu tercatat.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onCari("")}
+                  className="font-semibold text-zamrud-gelap"
+                >
+                  Cari semua tamu →
+                </button>
+              </p>
+            </>
+          )}
+        </section>
+      </div>
 
       <div className="mt-6 flex items-center justify-between">
         <h2 className="font-serif text-2xl font-bold">
@@ -312,10 +578,28 @@ export function App() {
   const [tampilFormAcara, setTampilFormAcara] = useState(false);
   const [versiSesi, setVersiSesi] = useState(0);
   const [kodeUndangan, setKodeUndangan] = useState("");
+  // Halaman depan (website) dan halaman masuk mengikuti mockup acuan:
+  // pengunjung baru mendarat di halaman depan; perangkat yang sudah
+  // pernah masuk (akun atau pemilik perangkat) langsung ke aplikasi.
+  const [tampilan, setTampilan] = useState<Tampilan>(() =>
+    ambilSudahMasuk() ? "aplikasi" : "depan",
+  );
+  const [modeMasuk, setModeMasuk] = useState<"masuk" | "daftar">("masuk");
   // Kode undangan digital publik (#u=KODE): tamu acara membuka undangan
   // dan mengisi RSVP tanpa login — halaman publik mengambil alih layar.
   // null = bukan mode publik; "" = mode publik tanpa kode (form kode).
   const [tokenPublik, setTokenPublik] = useState<string | null>(null);
+
+  const dashSamping = useQuery({
+    queryKey: ["dashboard"],
+    queryFn: () => api.getDashboard({}),
+    enabled: tampilan === "aplikasi",
+  });
+  const akunSamping = useQuery({
+    queryKey: ["akunSaya"],
+    queryFn: () => api.getMyAccount({}),
+    enabled: tampilan === "aplikasi",
+  });
 
   // Tautan undangan yang dibuka lewat pagar lokasi (#undangan=KODE)
   // diarahkan ke menu Akun dengan kodenya terisi.
@@ -328,6 +612,8 @@ export function App() {
     const cocok = window.location.hash.match(/undangan=([A-Za-z0-9]+)/);
     if (cocok?.[1]) {
       setKodeUndangan(cocok[1].toUpperCase());
+      simpanSudahMasuk();
+      setTampilan("aplikasi");
       setTab("akun");
     }
   }, []);
@@ -362,110 +648,233 @@ export function App() {
     return <HalamanUndanganPublik tokenAwal={tokenPublik} />;
   }
 
+  if (tampilan === "depan") {
+    return (
+      <HalamanDepan
+        sudahMasuk={ambilSudahMasuk()}
+        onMasuk={() => {
+          setModeMasuk("masuk");
+          setTampilan("masuk");
+        }}
+        onDaftar={() => {
+          setModeMasuk("daftar");
+          setTampilan("masuk");
+        }}
+        onBukaDashboard={() => setTampilan("aplikasi")}
+      />
+    );
+  }
+
+  if (tampilan === "masuk") {
+    return (
+      <HalamanMasuk
+        key={modeMasuk}
+        modeAwal={modeMasuk}
+        onBerhasil={() => {
+          setVersiSesi((v) => v + 1);
+          setTab("dashboard");
+          setDetail(null);
+          setTampilan("aplikasi");
+        }}
+        onKembali={() => setTampilan("depan")}
+      />
+    );
+  }
+
+  const dSamping = dashSamping.data;
+  const acaraSamping = dSamping
+    ? (dSamping.acaraTerdekat ?? dSamping.acara[0] ?? null)
+    : null;
+  const namaPengguna = akunSamping.data?.masuk
+    ? (akunSamping.data.profil?.nama ?? "Pengguna")
+    : "Pemilik Perangkat";
+  const peranPengguna = akunSamping.data?.masuk
+    ? `Pemilik ${akunSamping.data.profil?.keluargaNama ?? "keluarga"}`
+    : (dSamping?.keluargaAktifNama ?? "Keluarga bawaan perangkat");
+
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col bg-paper text-tinta">
-      <nav
-        aria-label="Menu utama"
-        className="sticky top-0 z-10 hidden border-b border-garis bg-paper/95 backdrop-blur sm:block"
-      >
-        <div className="flex gap-1 px-3 py-2">
+    <div className="mx-auto flex min-h-dvh w-full max-w-3xl bg-paper text-tinta lg:max-w-7xl">
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-garis bg-lembar px-4 py-5 lg:flex">
+        <LogoCatetamu />
+        <p className="mt-7 px-2 text-xs font-semibold tracking-widest text-redup">
+          MENU
+        </p>
+        <nav aria-label="Menu utama" className="mt-2 flex flex-col gap-1">
           {MENU.map((m) => (
             <button
               key={m.id}
               type="button"
               aria-current={tab === m.id && !detail ? "page" : undefined}
               onClick={() => pilihTab(m.id)}
-              className={`rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap ${
+              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium ${
                 tab === m.id && !detail
-                  ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
-                  : "text-tinta"
+                  ? "bg-zamrud-lembut font-bold text-zamrud-gelap"
+                  : "text-tinta hover:bg-paper"
               }`}
             >
+              {m.ikon}
               {m.label}
             </button>
           ))}
+          <div className="my-2 border-t border-garis" aria-hidden="true" />
+          <button
+            type="button"
+            disabled={!acaraSamping}
+            onClick={() => acaraSamping && bukaDetail(acaraSamping.id, "scan")}
+            className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium text-tinta hover:bg-paper disabled:opacity-40"
+          >
+            <ScanLine className="h-5 w-5" />
+            Pindai Foto
+          </button>
+          <button
+            type="button"
+            disabled={!acaraSamping}
+            onClick={() =>
+              acaraSamping && bukaDetail(acaraSamping.id, "manual")
+            }
+            className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium text-tinta hover:bg-paper disabled:opacity-40"
+          >
+            <PenLine className="h-5 w-5" />
+            Tambah Manual
+          </button>
+        </nav>
+        <div className="mt-auto">
+          <button
+            type="button"
+            onClick={() => setTampilan("depan")}
+            className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-garis px-3 py-2.5 font-semibold"
+          >
+            <House className="h-5 w-5" /> Halaman Depan
+          </button>
+          <div className="flex items-center gap-3 rounded-2xl border border-garis bg-paper p-3">
+            <InisialNama nama={namaPengguna} indeks={1} />
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate text-sm font-bold">
+                {namaPengguna}
+              </span>
+              <span className="block truncate text-xs text-redup">
+                {peranPengguna}
+              </span>
+            </span>
+          </div>
         </div>
-      </nav>
+      </aside>
 
-      <main key={versiSesi} className="flex-1 px-4 py-5 pb-28 sm:pb-10">
-        {detail ? (
-          <DetailAcara
-            key={`${detail.acaraId}-${detail.bukaScan}-${detail.bukaManual}-${detail.scanId ?? ""}`}
-            acaraId={detail.acaraId}
-            bukaScanAwal={detail.bukaScan}
-            bukaManualAwal={detail.bukaManual}
-            bukaDrafIdAwal={detail.scanId}
-            onKembali={() => setDetail(null)}
-          />
-        ) : tab === "dashboard" ? (
-          <>
-            {tampilFormAcara ? (
-              <FormulirAcara
-                onSelesai={(id) => {
-                  setTampilFormAcara(false);
-                  bukaDetail(id);
-                }}
-                onBatal={() => setTampilFormAcara(false)}
-              />
-            ) : (
-              <Dashboard
-                onBukaAcara={(id) => bukaDetail(id)}
-                onCari={(kata) => {
-                  setKataCari(kata);
-                  setTab("cari");
-                }}
-                onAksiCepat={(id, mode) => bukaDetail(id, mode)}
-                onBuatAcara={() => setTampilFormAcara(true)}
-                onBukaDraf={(acaraId, scanId) =>
-                  bukaDetail(acaraId, undefined, scanId)
-                }
-                onBukaDibantu={bukaDibantu}
-              />
-            )}
-          </>
-        ) : tab === "acara" ? (
-          <HalamanAcara
-            onBukaAcara={(id) => bukaDetail(id)}
-            tampilForm={tampilFormAcara}
-            setTampilForm={setTampilFormAcara}
-            onDibuat={(id) => {
-              setTampilFormAcara(false);
-              bukaDetail(id);
-            }}
-          />
-        ) : tab === "cari" ? (
-          <HalamanCari key={kataCari} kataAwal={kataCari} />
-        ) : tab === "rangkuman" ? (
-          <HalamanRangkuman />
-        ) : tab === "akun" ? (
-          <HalamanAkun
-            kodeAwal={kodeUndangan}
-            onSesiBerubah={() => setVersiSesi((v) => v + 1)}
-            onBukaAcara={bukaDibantu}
-          />
-        ) : (
-          <HalamanPengaturan />
-        )}
-      </main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <nav
+          aria-label="Menu utama"
+          className="sticky top-0 z-10 hidden border-b border-garis bg-paper/95 backdrop-blur sm:block lg:hidden"
+        >
+          <div className="flex gap-1 px-3 py-2">
+            {MENU.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                aria-current={tab === m.id && !detail ? "page" : undefined}
+                onClick={() => pilihTab(m.id)}
+                className={`rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap ${
+                  tab === m.id && !detail
+                    ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
+                    : "text-tinta"
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        </nav>
+
+        <main key={versiSesi} className="flex-1 px-4 py-5 pb-28 sm:pb-10">
+          {detail ? (
+            <DetailAcara
+              key={`${detail.acaraId}-${detail.bukaScan}-${detail.bukaManual}-${detail.scanId ?? ""}`}
+              acaraId={detail.acaraId}
+              bukaScanAwal={detail.bukaScan}
+              bukaManualAwal={detail.bukaManual}
+              bukaDrafIdAwal={detail.scanId}
+              onKembali={() => setDetail(null)}
+            />
+          ) : tab === "dashboard" ? (
+            <>
+              {tampilFormAcara ? (
+                <FormulirAcara
+                  onSelesai={(id) => {
+                    setTampilFormAcara(false);
+                    bukaDetail(id);
+                  }}
+                  onBatal={() => setTampilFormAcara(false)}
+                />
+              ) : (
+                <Dashboard
+                  onBukaAcara={(id) => bukaDetail(id)}
+                  onCari={(kata) => {
+                    setKataCari(kata);
+                    setTab("cari");
+                  }}
+                  onAksiCepat={(id, mode) => bukaDetail(id, mode)}
+                  onBuatAcara={() => setTampilFormAcara(true)}
+                  onBukaDraf={(acaraId, scanId) =>
+                    bukaDetail(acaraId, undefined, scanId)
+                  }
+                  onBukaDibantu={bukaDibantu}
+                />
+              )}
+            </>
+          ) : tab === "acara" ? (
+            <HalamanAcara
+              onBukaAcara={(id) => bukaDetail(id)}
+              tampilForm={tampilFormAcara}
+              setTampilForm={setTampilFormAcara}
+              onDibuat={(id) => {
+                setTampilFormAcara(false);
+                bukaDetail(id);
+              }}
+            />
+          ) : tab === "cari" ? (
+            <HalamanCari key={kataCari} kataAwal={kataCari} />
+          ) : tab === "rangkuman" ? (
+            <HalamanRangkuman />
+          ) : tab === "akun" ? (
+            <HalamanAkun
+              kodeAwal={kodeUndangan}
+              onSesiBerubah={() => setVersiSesi((v) => v + 1)}
+              onBukaAcara={bukaDibantu}
+            />
+          ) : (
+            <HalamanPengaturan />
+          )}
+          <p className="mt-8 text-center lg:hidden">
+            <button
+              type="button"
+              onClick={() => setTampilan("depan")}
+              className="text-sm font-semibold text-zamrud-gelap underline underline-offset-4"
+            >
+              Lihat halaman depan CATETAMU
+            </button>
+          </p>
+        </main>
+      </div>
 
       <nav
         aria-label="Menu utama ponsel"
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-garis bg-paper/97 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-garis bg-paper/97 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
         <div className="mx-auto grid max-w-3xl grid-cols-6">
           {MENU.map((m) => (
             <button
               key={m.id}
               type="button"
+              aria-label={m.label}
               aria-current={tab === m.id && !detail ? "page" : undefined}
               onClick={() => pilihTab(m.id)}
-              className={`px-0.5 py-2.5 text-[11px] leading-tight font-semibold ${
+              className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[11px] leading-tight font-semibold whitespace-nowrap ${
                 tab === m.id && !detail
                   ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
                   : "text-tinta"
               }`}
             >
-              {m.label}
+              {m.ikon}
+              {m.labelPonsel}
             </button>
           ))}
         </div>

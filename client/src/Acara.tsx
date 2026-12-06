@@ -289,7 +289,7 @@ function BarisCatatan({
                 setGalat("");
                 setSedangUbah(true);
               }}
-              className="rounded-md border border-garis px-2 py-1 text-sm"
+              className="rounded-md border border-garis px-3 py-2.5 text-sm"
             >
               Ubah
             </button>
@@ -298,7 +298,7 @@ function BarisCatatan({
                 type="button"
                 aria-label={`Yakin hapus catatan ${catatan.nama}`}
                 onClick={() => hapus.mutate(catatan.id)}
-                className="rounded-md border border-bahaya px-2 py-1 text-sm font-semibold text-bahaya"
+                className="rounded-md border border-bahaya px-3 py-2.5 text-sm font-semibold text-bahaya"
               >
                 Yakin hapus?
               </button>
@@ -307,7 +307,7 @@ function BarisCatatan({
                 type="button"
                 aria-label={`Hapus catatan ${catatan.nama}`}
                 onClick={() => setYakinHapus(true)}
-                className="rounded-md border border-garis px-2 py-1 text-sm text-bahaya"
+                className="rounded-md border border-garis px-3 py-2.5 text-sm text-bahaya"
               >
                 Hapus
               </button>

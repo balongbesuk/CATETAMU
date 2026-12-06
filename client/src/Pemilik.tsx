@@ -562,7 +562,7 @@ function PengumumanPemilik({
                 type="button"
                 disabled={hapus.isPending}
                 onClick={() => hapus.mutate({ id: p.id })}
-                className="rounded-lg border border-garis px-2 py-1 text-sm text-bahaya disabled:opacity-50"
+                className="rounded-lg border border-garis px-3 py-2.5 text-sm text-bahaya disabled:opacity-50"
               >
                 Hapus
               </button>

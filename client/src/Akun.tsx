@@ -94,7 +94,7 @@ export function BannerPengumuman() {
               type="button"
               aria-label={`Tutup pengumuman ${p.judul}`}
               onClick={() => tutup.mutate(p.id)}
-              className="shrink-0 rounded-lg border border-garis bg-lembar px-3 py-1 text-sm"
+              className="shrink-0 rounded-lg border border-garis bg-lembar px-3 py-2.5 text-sm"
             >
               Tutup
             </button>
