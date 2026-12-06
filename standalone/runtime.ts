@@ -302,6 +302,16 @@ async function fetchDenganTimeout(
  * (POST /api/v1/extract — endpoint Marker /api/v1/marker sudah
  * DEPRECATED dan `page_schema` di sana bisa diabaikan server).
  * Hasil ekstraksi ada di `extraction_schema_json` (string JSON).
+ *
+ * Polling: respons awal POST tidak membawa `status` sama sekali —
+ * hanya `request_id` + `request_check_url` — dan respons polling
+ * (GET request_check_url) hanya membawa `status`, TANPA mengulang
+ * `request_check_url`. Karena itu URL pemeriksaan disimpan di variabel
+ * dan polling berlanjut selama status bukan "complete"/"failed",
+ * sampai batas waktu. Respons "processing" TIDAK PERNAH dianggap
+ * hasil final (bug 2026-12-06: loop lama berhenti setelah satu
+ * polling karena `request_check_url` tidak ada lagi di respons
+ * polling, lalu 0 baris dianggap hasil akhir).
  */
 async function ocrDatalab(
   kunci: string,
@@ -334,28 +344,110 @@ async function ocrDatalab(
       `Datalab menolak permintaan (HTTP ${respons.status}). Periksa API key Datalab di Pengaturan.`,
     );
   }
-  // Datalab memproses secara asinkron: bila ada URL pemeriksaan,
-  // tunggu sampai statusnya selesai.
+  /** Ambil URL pemeriksaan dari sebuah respons Datalab. */
+  const urlPemeriksaan = (dalam: unknown): string | null => {
+    if (dalam === null || typeof dalam !== "object") return null;
+    const obj = dalam as Record<string, unknown>;
+    if (
+      typeof obj.request_check_url === "string" &&
+      obj.request_check_url.length > 0
+    ) {
+      return obj.request_check_url;
+    }
+    // Cadangan: susun dari request_id bila URL tidak disertakan.
+    if (typeof obj.request_id === "string" && obj.request_id.length > 0) {
+      return `${dasar.replace(/\/$/, "")}/${obj.request_id}`;
+    }
+    return null;
+  };
+  /** Status Datalab: "processing" | "complete" | "failed" | null (belum ada). */
+  const statusDatalab = (dalam: unknown): string | null => {
+    if (dalam === null || typeof dalam !== "object") return null;
+    const s = (dalam as Record<string, unknown>).status;
+    return typeof s === "string" ? s : null;
+  };
+  /** Apakah respons sudah membawa hasil (terstruktur / markdown / json)? */
+  const adaHasil = (dalam: unknown): boolean => {
+    if (dalam === null || typeof dalam !== "object") return false;
+    const obj = dalam as Record<string, unknown>;
+    return (
+      (obj.extraction_schema_json !== undefined &&
+        obj.extraction_schema_json !== null) ||
+      (typeof obj.markdown === "string" && obj.markdown.length > 0) ||
+      obj.json !== undefined
+    );
+  };
+
+  // Datalab memproses secara asinkron: poll request_check_url sampai
+  // status "complete" atau "failed", maksimal timeoutMs sejak awal
+  // (default 120 detik), jeda 2 detik. URL pemeriksaan disimpan di
+  // variabel karena respons polling tidak mengulanginya.
   const batas = Date.now() + timeoutMs;
+  let urlCek = urlPemeriksaan(json);
+  let status = statusDatalab(json);
+  let jumlahPoll = 0;
   while (
-    json !== null &&
-    typeof json === "object" &&
-    typeof (json as Record<string, unknown>).request_check_url === "string" &&
-    (json as Record<string, unknown>).status !== "complete" &&
-    (json as Record<string, unknown>).status !== "failed" &&
+    urlCek !== null &&
+    status !== "complete" &&
+    status !== "failed" &&
     Date.now() < batas
   ) {
-    await new Promise((r) => setTimeout(r, 2000));
-    respons = await fetchDenganTimeout(
-      String((json as Record<string, unknown>).request_check_url),
-      { headers: { "X-Api-Key": kunci } },
-      timeoutMs,
+    const sisaMs = batas - Date.now();
+    if (sisaMs <= 0) break;
+    await new Promise((r) => setTimeout(r, Math.min(2000, sisaMs)));
+    if (Date.now() >= batas) break;
+    // Satu polling boleh gagal (gangguan jaringan / HTTP error /
+    // respons bukan JSON): itu bukan hasil final, coba lagi sampai
+    // batas waktu habis. Timeout tiap polling dibatasi agar tidak
+    // memakan seluruh anggaran waktu.
+    try {
+      const cek = await fetchDenganTimeout(
+        urlCek,
+        { headers: { "X-Api-Key": kunci } },
+        Math.min(30000, Math.max(5000, batas - Date.now())),
+      );
+      if (!cek.ok) continue;
+      const isi = await cek.json().catch(() => null);
+      if (isi === null || typeof isi !== "object") continue;
+      json = isi;
+      jumlahPoll += 1;
+      const urlBaru = urlPemeriksaan(isi);
+      if (urlBaru !== null) urlCek = urlBaru;
+      status = statusDatalab(isi);
+    } catch {
+      // Gangguan saat polling — bukan hasil final, coba lagi.
+      continue;
+    }
+  }
+  // Pesan error dibedakan: failed vs timeout vs ekstraksi kosong.
+  const sukses = (
+    json !== null &&
+    typeof json === "object" &&
+    (json as Record<string, unknown>).success === false
+  )
+    ? false
+    : true;
+  const pesanGagal =
+    json !== null &&
+    typeof json === "object" &&
+    typeof (json as Record<string, unknown>).error === "string"
+      ? String((json as Record<string, unknown>).error)
+      : "";
+  if (!sukses || status === "failed") {
+    throw new Error(
+      `Datalab gagal memproses foto ini (status: failed${pesanGagal ? ` — ${pesanGagal.slice(0, 200)}` : ""}). Coba foto ulang dengan cahaya cukup.`,
     );
-    json = await respons.json().catch(() => null);
+  }
+  if (status === "processing" || (status !== "complete" && !adaHasil(json) && urlCek !== null)) {
+    throw new Error(
+      `Datalab belum selesai membaca foto ini dalam ${Math.round(timeoutMs / 1000)} detik (timeout saat menunggu hasil scan). Coba scan lagi — foto yang sama biasanya langsung selesai karena Datalab memakai ulang hasil sebelumnya.`,
+    );
   }
   // Sebagian respons Datalab (mis. wilayah EU) hanya memberi
-  // `result_url` bertanda tangan — unduh isinya dari sana.
+  // `result_url` bertanda tangan — unduh isinya dari sana, tapi
+  // hanya bila status sudah "complete" dan unduhan membawa hasil.
   if (
+    status === "complete" &&
     json !== null &&
     typeof json === "object" &&
     typeof (json as Record<string, unknown>).result_url === "string"
@@ -363,20 +455,16 @@ async function ocrDatalab(
     const hasil = await fetchDenganTimeout(
       String((json as Record<string, unknown>).result_url),
       {},
-      timeoutMs,
+      Math.min(30000, timeoutMs),
     ).catch(() => null);
     const unduhan = await hasil?.json().catch(() => null);
-    if (unduhan !== null && unduhan !== undefined) json = unduhan;
-  }
-  if (
-    json !== null &&
-    typeof json === "object" &&
-    ((json as Record<string, unknown>).success === false ||
-      (json as Record<string, unknown>).status === "failed")
-  ) {
-    throw new Error(
-      "Datalab gagal membaca foto ini. Coba foto ulang dengan cahaya cukup.",
-    );
+    if (
+      unduhan !== null &&
+      typeof unduhan === "object" &&
+      adaHasil(unduhan)
+    ) {
+      json = unduhan;
+    }
   }
   // Log debug sementara: hanya bentuk respons, BUKAN isinya —
   // tidak pernah me-log kunci atau data tamu. Dipakai untuk membedakan
@@ -393,6 +481,7 @@ async function ocrDatalab(
         panjangExtractionSchemaJson:
           typeof ekstraksi === "string" ? ekstraksi.length : null,
         adaMarkdown: typeof obj.markdown === "string",
+        jumlahPoll,
       }),
     );
   }
