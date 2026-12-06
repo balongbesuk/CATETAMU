@@ -1,119 +1,115 @@
 # CATETAMU
 
-Aplikasi web pencatat buku tamu acara (hajatan, khitanan, pernikahan, ulang tahun). Pindai foto buku tamu tulisan tangan jadi data Nama, Alamat, Nominal — supaya tidak perlu menebak berapa nominal yang pernah diberikan seseorang di acara sebelumnya.
+CATETAMU adalah aplikasi web untuk mencatat buku tamu acara, seperti hajatan, khitanan, pernikahan, dan ulang tahun. Foto halaman buku tamu tulisan tangan dipindai menjadi data Nama, Alamat, dan Nominal, sehingga nominal yang pernah diberikan seseorang pada acara sebelumnya dapat diketahui tanpa menebak.
 
-Situs live: https://catetamu.galaxynet.my.id
-
-Kebutuhan produk lengkap: [`docs/PRD.md`](docs/PRD.md) (PRD v1.9). Acuan tampilan: [`docs/desain/`](docs/desain/).
-
-## Cara memakai
-
-Dipakai lewat browser HP/komputer, tanpa instalasi.
-
-1. **Daftar / Masuk** di halaman depan. Satu akun = satu keluarga. Ada tombol **Masuk sebagai Pemilik Perangkat** di perangkat yang sudah pernah dipakai.
-2. **Buat acara**: Acara → acara baru (nama, jenis, tanggal, lokasi).
-3. **Pindai foto**: dari detail acara → **Pindai Foto** → pilih foto halaman buku tamu. Hasilnya draf: periksa/koreksi Nama, Alamat, Nominal, lalu **Konfirmasi & Simpan**. Draf bisa dibuka lagi lewat "Draf Scan Belum Dikonfirmasi".
-4. **Tambah Manual**: hanya Nama, Alamat, Nominal. Untuk amplop/transfer.
-5. **Cari & Rangkuman**: Cari tamu by nama/alamat. Rangkuman = total nominal per orang lintas acara.
-6. **Undangan digital**: buat dari template, bagikan kode via WhatsApp, tamu RSVP tanpa login. Setelah acara, tautkan tamu ke catatan buku tamu lewat saran pencocokan nama.
-7. **Ekspor**: Excel, PDF, CSV.
+Dokumentasi produk lengkap tersedia pada [`docs/PRD.md`](docs/PRD.md) (PRD v1.9). Acuan tampilan tersedia pada [`docs/desain/`](docs/desain/).
 
 ## Fitur
 
-- **Tahap 1**: acara, scan + pratinjau + koreksi, draf tersimpan, entri manual, pencocokan nama pintar (nama + alamat), cari, rangkuman, kuota scan 1.000 halaman gratis (diatur pemilik), kunci OCR per penyedia di Pengaturan (Datalab/Chandra, Gemini, Google Vision). Deteksi ganda: foto sama tidak dibaca ulang; baris sama (Nama + Alamat + Nominal) dicek sebelum simpan; isi mirip >10 baris memunculkan peringatan "sudah pernah di-upload".
-- **Tahap 2**: paket dinamis (sekali pakai/bulanan/tahunan), beli via transfer bank + verifikasi manual pemilik, langganan menumpuk dari akhir masa aktif. Data tidak dihapus saat paket berakhir.
-- **Tahap 3**: keluarga terisolasi (data tidak tercampur), undangan anggota per acara via kode (Gabung/Tolak; anggota hanya ubah data inputannya sendiri), ekspor Excel/PDF/CSV, fasilitas pemilik: dashboard, manajemen keluarga, kunci API server, pemberian paket manual, pengumuman, laporan, tiket bantuan (data keluarga hanya dilihat dengan persetujuan pemilik akun).
-- **Versi 2.0**: undangan digital dari template pemilik server, kode umum & personal, RSVP tanpa login, daftar tamu dari data lama, gratis dibatasi template gratis + 100 tamu/acara; berbayar membuka template premium, foto sampul, tamu tanpa batas.
-- **Tampilan**: mobile-first, bilah bawah di HP, tombol besar.
+- **Acara**: pembuatan dan pengelolaan acara, termasuk tanggal, jenis, dan lokasi.
+- **Pindai foto**: foto buku tamu dipindai menjadi draf yang dapat diperiksa dan dikoreksi sebelum disimpan. Draf tersimpan dan dapat dibuka kembali. Pemindaian menggunakan OCR Datalab (endpoint `/extract`, hasil ditunggu sampai selesai), dengan Gemini dan Google Vision sebagai cadangan.
+- **Entri manual**: pencatatan Nama, Alamat, dan Nominal secara manual, misalnya untuk amplop dan transfer bank.
+- **Pencocokan nama**: saran pencocokan berdasarkan nama dan alamat, dengan konfirmasi pengguna sebelum data ditautkan.
+- **Pencarian dan rangkuman**: pencarian tamu berdasarkan nama atau alamat, serta total nominal per orang lintas acara.
+- **Deteksi duplikat**: foto yang sama tidak dibaca ulang; baris dengan Nama, Alamat, dan Nominal yang sama diperiksa sebelum disimpan; isi yang mirip pada lebih dari 10 baris memunculkan peringatan.
+- **Undangan digital**: undangan dari templat, dibagikan melalui kode WhatsApp, dengan RSVP tanpa akun. Tamu undangan dapat ditautkan ke catatan buku tamu setelah acara.
+- **Ekspor**: data dapat diekspor ke Excel, PDF, dan CSV.
+- **Paket berbayar**: paket sekali pakai, bulanan, atau tahunan, dibeli melalui transfer bank dengan verifikasi manual oleh pemilik aplikasi. Pengguna gratis mengatur kunci OCR sendiri; pengguna berbayar memakai kunci OCR server. Data tetap tersimpan setelah masa paket berakhir.
+- **Keluarga terpisah**: setiap keluarga memiliki data tersendiri. Anggota keluarga diundang per acara melalui kode undangan dan hanya dapat mengubah data yang diinputnya sendiri.
+- **Gerbang masuk tunggal**: pengguna yang belum masuk diarahkan ke satu halaman Masuk. Setelah masuk, seluruh menu dapat dibuka tanpa diminta masuk berulang kali.
+- **Menu terpisah**: pemilik aplikasi hanya melihat menu pemilik; pengguna keluarga hanya melihat menu keluarga.
+- **Tema gelap dan terang**: tampilan dapat diganti melalui tombol tema; pilihan tersimpan dan berlaku pada semua halaman.
+- **Fasilitas pemilik**: dasbor pemilik, manajemen keluarga, permohonan langganan (setujui dan aktifkan, atau tolak dengan alasan), paket dan harga, pengelolaan kunci API OCR server, templat undangan, pengumuman, laporan, dan tiket bantuan. Data keluarga hanya dilihat dengan persetujuan pemilik akun.
 
-## Pasang sendiri (VPS)
+## Cara Menggunakan
 
-Sudah dicoba langsung dan berhasil di VPS, 6 Des 2026 → https://catetamu.galaxynet.my.id
+Aplikasi digunakan melalui peramban pada telepon genggam atau komputer, tanpa instalasi.
 
-Butuh: VPS Linux, domain, akun Cloudflare + Zero Trust Tunnel yang sudah jalan. CATETAMU sendiri ±300–500 MB.
+1. **Daftar atau masuk** pada halaman depan. Satu akun digunakan oleh satu keluarga. Pengguna yang belum masuk diarahkan ke satu halaman Masuk; setelah masuk, seluruh menu dapat dibuka tanpa diminta masuk berulang kali. Pemilik aplikasi masuk melalui Panel Pemilik (lihat Langkah 4 dan 7 pada Cara Memasang).
+2. **Buat acara**: buka menu Acara, lalu buat acara baru dengan nama, jenis, tanggal, dan lokasi.
+3. **Pindai foto**: dari detail acara, pilih **Pindai Foto**, lalu pilih foto halaman buku tamu. Periksa dan koreksi Nama, Alamat, dan Nominal pada draf, kemudian pilih **Konfirmasi & Simpan**. Draf yang belum dikonfirmasi dapat dibuka kembali melalui "Draf Scan Belum Dikonfirmasi".
+4. **Tambah manual**: isi Nama, Alamat, dan Nominal, misalnya untuk amplop atau transfer bank.
+5. **Cari dan rangkuman**: cari tamu berdasarkan nama atau alamat. Rangkuman menampilkan total nominal per orang lintas acara.
+6. **Undangan digital**: buat undangan dari templat, bagikan kodenya melalui WhatsApp, dan tamu mengisi RSVP tanpa akun.
+7. **Ekspor**: unduh data dalam format Excel, PDF, atau CSV.
 
-### 0. Cek disk
+## Cara Memasang
 
-```bash
-df -h
-npm cache clean --force
-apt-get clean
-pip3 cache purge
-```
+Bagian ini menjelaskan pemasangan CATETAMU pada server sendiri (VPS).
 
-Waktu itu: sisa 3,8 GB → 11 GB setelah bersih-bersih (cache Yarn 4,5 GB dihapus langsung karena perintah `yarn` tidak ada di server). Jangan hapus `node_modules` aplikasi lain, arsip backup, atau folder data aplikasi yang jalan.
+**Kebutuhan**: VPS Linux, domain, dan akun Cloudflare dengan Zero Trust Tunnel.
 
 ### 1. Pasang Bun
 
 ```bash
 curl -fsSL https://bun.com/install | bash
-bun --version   # hasil waktu itu: 1.4.5, di /root/.bun/bin/bun
+bun --version
 ```
 
-Kalau `bun` tidak dikenal, tutup-buka terminal lagi atau pakai `/root/.bun/bin/bun`.
+Apabila perintah `bun` tidak dikenali, tutup dan buka kembali terminal, atau gunakan jalur lengkap ke biner Bun.
 
-### 2. Ambil kode
+### 2. Ambil kode sumber
 
 ```bash
-cd /www/wwwroot
-git clone https://github.com/rtofreak/CATETAMU.git catetamu
-cd catetamu/standalone
+git clone https://github.com/rtofreak/CATETAMU.git
+cd CATETAMU/standalone
 ```
 
-`standalone/` = versi yang jalan sendiri di server. Detail teknis: [`standalone/README.md`](standalone/README.md).
+Direktori `standalone/` berisi versi aplikasi yang berjalan mandiri di server. Detail teknis tersedia pada [`standalone/README.md`](standalone/README.md).
 
-### 3. Build
+### 3. Bangun aplikasi
 
 ```bash
-bun install   # waktu itu: 216 paket
+bun install
 bun run build
 ```
 
-Database SQLite lokal (`standalone/data/catetamu.db`) dibuat + migrasi 0001–0007 otomatis saat server pertama menyala.
+Basis data SQLite lokal (`standalone/data/catetamu.db`) dibuat dan migrasinya (0001–0007) diterapkan secara otomatis saat server pertama kali dijalankan.
 
-### 4. Kunci pemilik
+### 4. Atur kunci pemilik
 
-Di `standalone/ecosystem.config.cjs`, isi `CATETAMU_KUNCI_PEMILIK` dengan kunci acak buatanmu (min. 16 karakter):
+Pada `standalone/ecosystem.config.cjs`, isi `CATETAMU_KUNCI_PEMILIK` dengan kunci acak (minimal 16 karakter):
 
 ```bash
 openssl rand -hex 24
 ```
 
-`interpreter`: `/root/.bun/bin/bun`. `PORT`: `8787`, `HOST`: `127.0.0.1`. Jangan pakai contoh kunci dari repo — itu publik. Panel Pemilik dibuka lewat `domain-kamu/pemilik?kunci=<kuncimu>`.
+Konfigurasi: `interpreter` adalah jalur ke biner Bun, `PORT` adalah `8787`, dan `HOST` adalah `127.0.0.1`. Jangan menggunakan kunci contoh dari repositori. Panel Pemilik dibuka melalui `domain-anda/pemilik?kunci=<kunci-anda>`.
 
 ### 5. Jalankan dengan PM2
 
 ```bash
 pm2 start ecosystem.config.cjs
 pm2 save
-pm2 startup   # jalankan perintah yang ditampilkan, supaya PM2 ikut menyala saat server restart
+pm2 startup
 pm2 status
 pm2 logs catetamu
 curl 127.0.0.1:8787
 ```
 
-Log "CATETAMU versi mandiri berjalan" + `curl` mengembalikan halaman depan = aplikasi jalan (baru di dalam server).
+Perintah `pm2 startup` menampilkan perintah tambahan yang perlu dijalankan agar PM2 ikut menyala saat server dimulai ulang. Apabila `curl` mengembalikan halaman depan, aplikasi telah berjalan.
 
-### 6. Buka ke internet (Cloudflare Tunnel)
+### 6. Buka ke internet melalui Cloudflare Tunnel
 
-Bukan A record langsung, bukan Let's Encrypt — SSL diurus Cloudflare.
+SSL ditangani oleh Cloudflare melalui tunnel.
 
-1. Cloudflare → Zero Trust → Networks → Tunnels → tunnel VPS-mu → Configure → Public Hostname → Add.
-2. Hostname: subdomain CATETAMU-mu (mis. `catetamu.domain-kamu.id`). Service: `http://127.0.0.1:8787` (HTTP).
-3. DNS domain itu: CNAME, Name `catetamu`, Target `<id-tunnel>.cfargotunnel.com`, Proxied.
-4. Tunggu DNS menyebar, buka `https://subdomain-kamu`.
+1. Pada Cloudflare, buka Zero Trust → Networks → Tunnels, pilih tunnel server, lalu Configure → Public Hostname → Add.
+2. Hostname: subdomain CATETAMU (contoh: `catetamu.domain-anda.id`). Service: `http://127.0.0.1:8787` (HTTP).
+3. Pada DNS domain tersebut, buat CNAME dengan Name `catetamu` dan Target `<id-tunnel>.cfargotunnel.com`, dengan status Proxied.
+4. Setelah DNS menyebar, buka `https://subdomain-anda`.
 
-### 7. Atur kunci scan foto
+### 7. Atur kunci pemindaian foto
 
-1. Buka situs → halaman depan tampil.
-2. Buka `domain-kamu/pemilik?kunci=<kuncimu>` sekali.
-3. Pengaturan → API Key OCR → isi kunci Datalab. Jangan tulis kunci di kode/config/commit. Tanpa kunci ini scan gagal.
-4. Coba pindai satu halaman buku tamu.
+1. Buka `domain-anda/pemilik?kunci=<kunci-anda>` satu kali pada peramban yang sama.
+2. Buka Pengaturan → API Key OCR, lalu isi kunci Datalab. Kunci tidak ditulis pada kode, konfigurasi, atau commit.
+3. Pindai satu halaman buku tamu untuk menguji. Tanpa kunci ini, pemindaian akan gagal.
 
-## Update & backup
+## Memperbarui dan Mencadangkan
+
+Perintah pembaruan:
 
 ```bash
-cd /www/wwwroot/catetamu
+cd CATETAMU
 git pull
 cd standalone
 bun install
@@ -121,20 +117,22 @@ bun run build
 pm2 restart catetamu
 ```
 
-Backup: salin folder `standalone/data/` berkala (`catetamu.db` + `files/` = seluruh data). Pindah server: salin folder `data/` itu ke pemasangan baru.
+Cadangan: salin folder `standalone/data/` secara berkala. Folder tersebut berisi `catetamu.db` dan `files/`, yaitu seluruh data aplikasi. Untuk pindah server, salin folder `data/` tersebut ke pemasangan baru.
 
-## Kalau ada masalah
+## Pemecahan Masalah
 
-| Gejala | Periksa |
+| Gejala | Pemeriksaan |
 | --- | --- |
-| Halaman tidak tampil / tunnel error | Ingress tunnel sudah ditambah? (Langkah 6.) `pm2 status` harus `online` |
-| 502 Bad Gateway | Proses mati: `pm2 logs catetamu`; PORT PM2 = service tunnel (8787) |
-| "Aplikasi web belum dibangun" | `bun run build` belum dijalankan di `standalone/` |
-| Scan selalu gagal | Kunci Datalab belum diatur (Pengaturan → API Key OCR); sebab sebenarnya di `pm2 logs catetamu` |
-| Panel Pemilik 403 | Buka `/pemilik?kunci=…` di browser yang sama; isi kunci lalu `pm2 restart catetamu --update-env` |
-| `bun` tidak dikenal | Pakai `/root/.bun/bin/bun`, atau buka ulang terminal |
+| Halaman tidak tampil atau tunnel error | Periksa apakah ingress tunnel telah ditambahkan (Langkah 6) dan `pm2 status` menunjukkan `online`. |
+| 502 Bad Gateway | Periksa `pm2 logs catetamu`; pastikan PORT pada PM2 sama dengan service tunnel (8787). |
+| "Aplikasi web belum dibangun" | Jalankan `bun run build` pada direktori `standalone/`. |
+| Pemindaian selalu gagal | Periksa apakah kunci Datalab telah diatur (Pengaturan → API Key OCR); periksa `pm2 logs catetamu` untuk penyebabnya. |
+| Panel Pemilik 403 | Buka `/pemilik?kunci=…` pada peramban yang sama; setelah mengubah kunci, jalankan `pm2 restart catetamu --update-env`. |
+| `bun` tidak dikenal | Gunakan jalur lengkap ke biner Bun, atau buka ulang terminal. |
 
-## Teknologi & struktur
+## Teknologi
 
-- Tampilan: React 19 + TypeScript, Tailwind CSS 4 (`client/`). Server: aksi bertipe + Zod, SQLite via Drizzle ORM (`server/`, migrasi `drizzle/` 0001–0007). Versi mandiri: `standalone/`. Ekspor: ExcelJS, pdf-lib. Bahasa Indonesia, nominal Rupiah.
-- Semua tahap PRD v1.9 selesai dan live. Bukan aaPanel / bukan Cloudflare Tunnel? Sesuaikan Langkah 5–6; Langkah 0–4 dan 7 tetap sama.
+- Antarmuka: React 19 dan TypeScript, Tailwind CSS 4 (`client/`).
+- Server: aksi bertipe dengan Zod, SQLite melalui Drizzle ORM (`server/`, migrasi `drizzle/` 0001–0007). Versi mandiri: `standalone/`.
+- Ekspor: ExcelJS dan pdf-lib.
+- Bahasa antarmuka: Indonesia; nominal dalam Rupiah.
