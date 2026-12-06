@@ -13,14 +13,17 @@ import {
   LayoutDashboard,
   LayoutTemplate,
   LifeBuoy,
+  LogOut,
   Megaphone,
   PenLine,
+  Plus,
   ScanLine,
   Search,
   Settings,
   Tag,
   UserRound,
   Users,
+  X,
 } from "lucide-react";
 import type { Actions } from "../../server/src/actions";
 import {
@@ -635,6 +638,7 @@ export function App() {
   const [detail, setDetail] = useState<TujuanDetail | null>(null);
   const [kataCari, setKataCari] = useState("");
   const [tampilFormAcara, setTampilFormAcara] = useState(false);
+  const [tampilAksiTambah, setTampilAksiTambah] = useState(false);
   const [versiSesi, setVersiSesi] = useState(0);
   const [kodeUndangan, setKodeUndangan] = useState("");
   const [bagianPemilik, setBagianPemilik] =
@@ -772,6 +776,22 @@ export function App() {
       bukaManual: mode === "manual",
       scanId: scanId ?? null,
     });
+  }
+
+  // Keluar dari Panel Pemilik: server menghapus cookie pemilik dan
+  // mengarahkan ke halaman depan (gerbang login tunggal akan
+  // menampilkan satu halaman Masuk). Hanya dipakai saat modePemilik —
+  // cookie pemilik hanya ada di server mandiri mode publik.
+  function keluarPemilik() {
+    window.location.assign("/pemilik/keluar");
+  }
+
+  // Aksi cepat dari tombol "+" di nav bawah ponsel: membuka detail
+  // acara terdekat langsung ke pindai foto atau tambah manual.
+  function pilihAksiTambah(mode: "scan" | "manual") {
+    if (!acaraSamping) return;
+    setTampilAksiTambah(false);
+    bukaDetail(acaraSamping.id, mode);
   }
 
   function bukaDibantu(keluargaId: number, acaraId: number) {
@@ -954,13 +974,25 @@ export function App() {
         </nav>
         <div className="mt-auto">
           <TombolTema />
-          <button
-            type="button"
-            onClick={() => setTampilan("depan")}
-            className="mt-2 mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-garis px-3 py-2.5 font-semibold"
-          >
-            <House className="h-5 w-5" /> Halaman Depan
-          </button>
+          {!modePemilik && (
+            <button
+              type="button"
+              onClick={() => setTampilan("depan")}
+              className="mt-2 mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-garis px-3 py-2.5 font-semibold"
+            >
+              <House className="h-5 w-5" /> Halaman Depan
+            </button>
+          )}
+          {modePemilik && (
+            <button
+              type="button"
+              onClick={keluarPemilik}
+              className="mt-2 mb-3 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium text-redup hover:bg-paper hover:text-tinta"
+            >
+              <LogOut className="h-5 w-5" />
+              Keluar dari Panel Pemilik
+            </button>
+          )}
           <div className="flex items-center gap-3 rounded-2xl border border-garis bg-paper p-3">
             <InisialNama nama={namaPengguna} indeks={1} />
             <span className="min-w-0 leading-tight">
@@ -1080,6 +1112,7 @@ export function App() {
             <HalamanPanelPemilik
               bagian={bagianPemilik}
               onBukaBagian={pilihBagianPemilik}
+              onKeluar={keluarPemilik}
             />
           ) : (
             <HalamanPengaturan
@@ -1087,15 +1120,17 @@ export function App() {
               sorot={sorotPengaturan}
             />
           )}
-          <p className="mt-8 text-center lg:hidden">
-            <button
-              type="button"
-              onClick={() => setTampilan("depan")}
-              className="text-sm font-semibold text-zamrud-gelap underline underline-offset-4"
-            >
-              Lihat halaman depan CATETAMU
-            </button>
-          </p>
+          {!modePemilik && (
+            <p className="mt-8 text-center lg:hidden">
+              <button
+                type="button"
+                onClick={() => setTampilan("depan")}
+                className="text-sm font-semibold text-zamrud-gelap underline underline-offset-4"
+              >
+                Lihat halaman depan CATETAMU
+              </button>
+            </p>
+          )}
         </main>
       </div>
 
@@ -1103,7 +1138,9 @@ export function App() {
         aria-label="Menu utama ponsel"
         className="fixed inset-x-0 bottom-0 z-20 border-t border-garis bg-paper/97 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        <div className="mx-auto grid max-w-3xl grid-cols-6">
+        <div
+          className={`mx-auto grid max-w-3xl ${modePemilik ? "grid-cols-6" : "grid-cols-7"}`}
+        >
           {modePemilik
             ? MENU_PONSEL_PEMILIK.map((m) => (
                 <button
@@ -1124,7 +1161,7 @@ export function App() {
                   {m.labelPonsel}
                 </button>
               ))
-            : MENU.map((m) => (
+            : MENU.slice(0, 3).map((m) => (
                 <button
                   key={m.id}
                   type="button"
@@ -1141,8 +1178,93 @@ export function App() {
                   {m.labelPonsel}
                 </button>
               ))}
+          {!modePemilik && (
+            <div className="relative flex items-start justify-center">
+              <button
+                type="button"
+                aria-label="Tambah: Pindai Foto atau Tambah Manual"
+                aria-expanded={tampilAksiTambah}
+                onClick={() => setTampilAksiTambah((v) => !v)}
+                className="mt-1 flex h-14 w-14 shrink-0 -translate-y-4 items-center justify-center rounded-full bg-zamrud-gelap text-white shadow-lg ring-4 ring-paper dark:text-[#10240f]"
+              >
+                {tampilAksiTambah ? (
+                  <X className="h-6 w-6" />
+                ) : (
+                  <Plus className="h-6 w-6" />
+                )}
+              </button>
+            </div>
+          )}
+          {!modePemilik &&
+            MENU.slice(3).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                aria-label={m.label}
+                aria-current={tab === m.id && !detail ? "page" : undefined}
+                onClick={() => pilihTab(m.id)}
+                className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[11px] leading-tight font-semibold whitespace-nowrap ${
+                  tab === m.id && !detail
+                    ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
+                    : "text-tinta"
+                }`}
+              >
+                {m.ikon}
+                {m.labelPonsel}
+              </button>
+            ))}
         </div>
       </nav>
+
+      {!modePemilik && tampilAksiTambah && (
+        <div
+          className="fixed inset-0 z-30 lg:hidden"
+          role="dialog"
+          aria-label="Tambah tamu"
+        >
+          <button
+            type="button"
+            aria-label="Tutup"
+            onClick={() => setTampilAksiTambah(false)}
+            className="absolute inset-0 bg-black/40"
+          />
+          <div className="absolute inset-x-0 bottom-0 mx-auto max-w-3xl rounded-t-3xl border-t border-garis bg-lembar p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <p className="font-serif text-lg font-bold">Tambah tamu</p>
+            <p className="mt-1 text-sm text-redup">
+              {acaraSamping
+                ? `Ke acara ${acaraSamping.nama}.`
+                : "Buat acara dulu sebelum menambah tamu."}
+            </p>
+            <div className="mt-4 flex flex-col gap-2">
+              <button
+                type="button"
+                disabled={!acaraSamping}
+                onClick={() => pilihAksiTambah("scan")}
+                className="flex min-h-11 items-center gap-3 rounded-xl bg-zamrud-gelap px-3 py-3 text-left font-semibold text-white disabled:opacity-40 dark:text-[#10240f]"
+              >
+                <ScanLine className="h-5 w-5 shrink-0" />
+                Pindai Foto
+              </button>
+              <button
+                type="button"
+                disabled={!acaraSamping}
+                onClick={() => pilihAksiTambah("manual")}
+                className="flex min-h-11 items-center gap-3 rounded-xl border border-garis bg-paper px-3 py-3 text-left font-semibold disabled:opacity-40"
+              >
+                <PenLine className="h-5 w-5 shrink-0" />
+                Tambah Manual
+              </button>
+              <button
+                type="button"
+                onClick={() => setTampilAksiTambah(false)}
+                className="min-h-11 rounded-xl px-3 py-2.5 font-semibold text-redup"
+              >
+                Batal
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

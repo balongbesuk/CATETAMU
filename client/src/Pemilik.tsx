@@ -12,6 +12,7 @@ import {
   RincianPermintaan,
 } from "./Verifikasi";
 import { formatRupiah, formatTanggalWaktu } from "./lib";
+import { LogOut } from "lucide-react";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -859,11 +860,13 @@ export const BAGIAN_PEMILIK: {
 export function HalamanPanelPemilik({
   bagian,
   onBukaBagian,
+  onKeluar,
 }: {
   bagian: BagianPemilik;
   onBukaBagian: (
     id: BagianPemilik | "paket" | "kunci" | "pengaturan",
   ) => void;
+  onKeluar: () => void;
 }) {
   const pengaturanQ = useQuery({
     queryKey: ["settings"],
@@ -879,10 +882,22 @@ export function HalamanPanelPemilik({
     pengaturanQ.data?.paket.map((p) => p.nama) ?? [];
   return (
     <div>
-      <h2 className="font-serif text-3xl font-bold">Panel Pemilik</h2>
-      <p className="mt-1 text-redup">
-        Kelola pelanggan, permohonan langganan, dan layanan CATETAMU.
-      </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="font-serif text-3xl font-bold">Panel Pemilik</h2>
+          <p className="mt-1 text-redup">
+            Kelola pelanggan, permohonan langganan, dan layanan CATETAMU.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onKeluar}
+          className="flex shrink-0 items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-redup hover:bg-paper hover:text-tinta"
+        >
+          <LogOut className="h-5 w-5" />
+          Keluar
+        </button>
+      </div>
       <nav
         aria-label="Menu pemilik"
         className="mt-4 flex gap-2 overflow-x-auto pb-1"
