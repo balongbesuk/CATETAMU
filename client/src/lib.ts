@@ -140,3 +140,75 @@ export function unduhBase64(namaFile: string, base64: string, mimeType: string) 
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
+
+// ---------- Tema terang / gelap ----------
+//
+// Pilihan tema disimpan di localStorage perangkat ini (`catetamu_tema`)
+// dan diterapkan lewat atribut `data-tema` pada <html>, sehingga
+// berlaku di semua halaman. Bila belum pernah dipilih, mengikuti
+// preferensi sistem (prefers-color-scheme). `terapkanTema` dipanggil
+// sekali di main.tsx sebelum aplikasi dirender, supaya tidak ada
+// kedipan tema saat halaman pertama kali dibuka.
+
+export type Tema = "terang" | "gelap";
+
+const KUNCI_TEMA = "catetamu_tema";
+
+export function temaSaatIni(): Tema {
+  const dariAtribut = document.documentElement.dataset.tema;
+  if (dariAtribut === "terang" || dariAtribut === "gelap") return dariAtribut;
+  try {
+    const tersimpan = window.localStorage.getItem(KUNCI_TEMA);
+    if (tersimpan === "terang" || tersimpan === "gelap") return tersimpan;
+  } catch {
+    // Abaikan: pakai preferensi sistem.
+  }
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches
+    ? "gelap"
+    : "terang";
+}
+
+export function terapkanTema(tema?: Tema): Tema {
+  const pakai = tema ?? temaSaatIni();
+  document.documentElement.dataset.tema = pakai;
+  return pakai;
+}
+
+/** Beralih terang <-> gelap dan simpan pilihan di perangkat ini. */
+export function gantiTema(): Tema {
+  const berikut: Tema = temaSaatIni() === "gelap" ? "terang" : "gelap";
+  try {
+    window.localStorage.setItem(KUNCI_TEMA, berikut);
+  } catch {
+    // Abaikan: tema hanya berlaku selama halaman dibuka.
+  }
+  terapkanTema(berikut);
+  return berikut;
+}
+
+// ---------- Galat "perlu masuk" (server publik) ----------
+//
+// Di server publik, aksi data (dashboard, acara, rangkuman, ...) hanya
+// boleh dipanggil dengan sesi login yang sah atau cookie pemilik
+// aplikasi. Tanpa itu server menjawab 401: "Silakan masuk terlebih
+// dahulu. Mode tanpa login (pemilik perangkat) tidak berlaku pada
+// server publik." Galat seperti itu harus ditampilkan sebagai ajakan
+// masuk yang jelas — bukan sekadar "belum dapat dimuat".
+export function perluMasuk(galat: unknown): boolean {
+  if (!galat || typeof galat !== "object") return false;
+  const status = (galat as { status?: unknown }).status;
+  if (status === 401 || status === 403) return true;
+  const pesan = galat instanceof Error ? galat.message : "";
+  return (
+    pesan.includes("masuk terlebih dahulu") ||
+    pesan.includes("pemilik perangkat") ||
+    pesan.includes("Silakan masuk")
+  );
+}
+
+/** Buka mode pemilik aplikasi di peramban ini (server mandiri). */
+export function bukaModePemilik(kunciPemilik: string) {
+  const kunci = kunciPemilik.trim();
+  if (!kunci) return;
+  window.location.href = `/pemilik?kunci=${encodeURIComponent(kunci)}`;
+}

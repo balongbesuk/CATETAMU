@@ -83,6 +83,33 @@ export function simpanKeluargaAktif(keluargaId: number | null) {
   }
 }
 
+// ---------- Mode pemilik (server mandiri) ----------
+//
+// Cookie pemilik bersifat HttpOnly sehingga JavaScript tidak bisa
+// membacanya langsung. Endpoint GET /mode-pemilik di server mandiri
+// menjawab ya/tidak saja — dipakai untuk memutuskan apakah menu
+// pemilik atau menu keluarga yang ditampilkan. Di luar server mandiri
+// (mis. prototipe Muse) endpoint ini tidak ada dan hasilnya false,
+// sehingga yang tampil menu keluarga seperti biasa.
+let cacheModePemilik: boolean | null = null;
+
+export async function cekModePemilik(): Promise<boolean> {
+  if (cacheModePemilik !== null) return cacheModePemilik;
+  try {
+    const r = await fetch("/mode-pemilik", { credentials: "same-origin" });
+    if (!r.ok) {
+      cacheModePemilik = false;
+      return false;
+    }
+    const body = (await r.json()) as { pemilik?: unknown };
+    cacheModePemilik = body.pemilik === true;
+    return cacheModePemilik;
+  } catch {
+    cacheModePemilik = false;
+    return false;
+  }
+}
+
 type AksiFn = (args: Record<string, unknown>) => Promise<unknown>;
 
 export const api = new Proxy(base, {

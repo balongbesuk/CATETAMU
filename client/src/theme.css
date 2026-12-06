@@ -1,6 +1,11 @@
 @import "tailwindcss";
 @import "tailwindcss-safe-area";
 
+/* Varian `dark:` mengikuti atribut data-tema pada <html> (diatur lewat
+   tombol tema, tersimpan di localStorage), bukan lagi mengikuti
+   preferensi sistem secara langsung. */
+@custom-variant dark (&:where([data-tema="gelap"], [data-tema="gelap"] *));
+
 @theme {
   --text-xs: 12px;
   --text-xs--line-height: 16px;
@@ -36,7 +41,7 @@
 }
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: #f7f6f1;
   --surface: #fffef9;
   --text: #1c2420;
@@ -56,8 +61,27 @@
   --space-accent: var(--accent);
 }
 
+/* Tema gelap: dipakai bila data-tema="gelap" (pilihan pengguna), atau
+   — sebelum JavaScript sempat berjalan — bila sistem memakai gelap
+   dan belum ada atribut data-tema. */
+:root[data-tema="gelap"] {
+  color-scheme: dark;
+  --bg: #121613;
+  --surface: #1c211d;
+  --text: #eceee9;
+  --dim: #9aa79d;
+  --border: #333a34;
+  --accent: #4ade80;
+  --accent-strong: #86efac;
+  --accent-soft: #1d2f22;
+  --gold: #f0a13c;
+  --gold-soft: #33270f;
+  --danger: #f87171;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-tema]) {
+    color-scheme: dark;
     --bg: #121613;
     --surface: #1c211d;
     --text: #eceee9;

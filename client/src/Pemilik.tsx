@@ -6,6 +6,11 @@ import { api, type ApiResponse } from "./api";
 import { DaftarTiket } from "./Bantuan";
 import { TemplateUndanganPemilik } from "./Undangan";
 import { PesanGagal } from "./components";
+import {
+  BarisVerifikasi,
+  ChipStatus,
+  RincianPermintaan,
+} from "./Verifikasi";
 import { formatRupiah, formatTanggalWaktu } from "./lib";
 
 const FIELDS = actionFields<typeof Actions>();
@@ -697,6 +702,87 @@ function LaporanPemilik() {
   );
 }
 
+// ---------- 5.16.3 Antrean permohonan langganan ----------
+//
+// Sebelumnya antrean verifikasi pembelian hanya ada di Pengaturan.
+// Di Panel Pemilik, pemilik melihatnya bersama daftar keluarga &
+// paket aktif, supaya permohonan pelanggan tidak terlewat.
+
+function AntreanVerifikasiPembayaran() {
+  const queryClient = useQueryClient();
+  const permintaanQ = useQuery({
+    queryKey: ["permintaan"],
+    queryFn: () => api.listPurchaseRequests({}),
+  });
+  const antrean =
+    permintaanQ.data?.permintaan.filter((p) => p.status === "menunggu") ?? [];
+  const sudahDiputus =
+    permintaanQ.data?.permintaan.filter((p) => p.status !== "menunggu") ?? [];
+  return (
+    <div className="mt-6 border-t border-garis pt-4">
+      <h4 className="font-serif text-lg font-bold">
+        Permohonan Langganan — Antrean Verifikasi
+      </h4>
+      <p className="mt-1 text-sm text-redup">
+        Permintaan beli paket lewat transfer bank. Periksa bukti transfer
+        dan mutasi rekeningmu, lalu setujui untuk mengaktifkan paketnya,
+        atau tolak dengan alasan. Permintaan yang sudah diputus ada di
+        bawah antrean.
+      </p>
+      {permintaanQ.isPending && (
+        <p role="status" className="mt-2 text-sm">
+          Memuat antrean…
+        </p>
+      )}
+      {permintaanQ.error && (
+        <PesanGagal pesan="Antrean permohonan belum dapat dimuat. Coba lagi." />
+      )}
+      {permintaanQ.data && antrean.length === 0 && (
+        <p className="mt-2 text-sm text-redup">
+          Tidak ada permohonan yang menunggu verifikasi.
+        </p>
+      )}
+      <div className="mt-3 flex flex-col gap-3">
+        {antrean.map((item) => (
+          <BarisVerifikasi
+            key={item.id}
+            item={item}
+            onSelesai={() => {
+              void queryClient.invalidateQueries({ queryKey: ["permintaan"] });
+              void queryClient.invalidateQueries({
+                queryKey: ["ownerDashboard"],
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ["keluargaPemilik"],
+              });
+            }}
+          />
+        ))}
+      </div>
+      {sudahDiputus.length > 0 && (
+        <details className="mt-4">
+          <summary className="cursor-pointer text-sm font-semibold text-zamrud-gelap">
+            Permohonan yang sudah diputus ({sudahDiputus.length})
+          </summary>
+          <div className="mt-3 flex flex-col gap-3">
+            {sudahDiputus.slice(0, 10).map((item) => (
+              <div
+                key={item.id}
+                className="rounded-lg border border-garis bg-lembar p-3"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <RincianPermintaan item={item} />
+                  <ChipStatus status={item.status} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
 // ---------- Panel gabungan 5.16 ----------
 
 export function PanelPemilikLanjutan({
@@ -713,6 +799,7 @@ export function PanelPemilikLanjutan({
   return (
     <div>
       <DashboardPemilik />
+      <AntreanVerifikasiPembayaran />
       <KelolaKeluarga />
       <BatalkanPaket />
       <PengumumanPemilik
@@ -732,6 +819,125 @@ export function PanelPemilikLanjutan({
         <div className="mt-3">
           <DaftarTiket untukPemilik={true} />
         </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- Halaman Panel Pemilik (mode pemilik) ----------
+//
+// Saat peramban sudah membuka mode pemilik, yang tampil HANYA menu
+// pemilik — menu keluarga (dashboard keluarga, acara, cari tamu,
+// rangkuman, pindai foto, tambah manual) disembunyikan. Sebaliknya,
+// pengguna keluarga biasa tidak pernah melihat halaman ini.
+
+export type BagianPemilik =
+  | "dashboard"
+  | "permohonan"
+  | "pelanggan"
+  | "template"
+  | "pengumuman"
+  | "laporan"
+  | "bantuan";
+
+export const BAGIAN_PEMILIK: {
+  id: BagianPemilik | "paket" | "kunci" | "pengaturan";
+  label: string;
+}[] = [
+  { id: "dashboard", label: "Dashboard Pemilik" },
+  { id: "permohonan", label: "Permohonan Langganan" },
+  { id: "pelanggan", label: "Kelola Pelanggan" },
+  { id: "paket", label: "Paket & Harga" },
+  { id: "kunci", label: "Kunci API OCR Server" },
+  { id: "template", label: "Template Undangan" },
+  { id: "pengumuman", label: "Pengumuman" },
+  { id: "laporan", label: "Laporan Pemilik" },
+  { id: "bantuan", label: "Bantuan / Dukungan" },
+  { id: "pengaturan", label: "Pengaturan Server" },
+];
+
+export function HalamanPanelPemilik({
+  bagian,
+  onBukaBagian,
+}: {
+  bagian: BagianPemilik;
+  onBukaBagian: (
+    id: BagianPemilik | "paket" | "kunci" | "pengaturan",
+  ) => void;
+}) {
+  const pengaturanQ = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => api.getSettings({}),
+  });
+  const keluargaQ = useQuery({
+    queryKey: ["keluargaPemilik"],
+    queryFn: () => api.listFamilies({}),
+  });
+  const keluargaList =
+    keluargaQ.data?.keluarga.map((k) => ({ id: k.id, nama: k.nama })) ?? [];
+  const paketNamaList =
+    pengaturanQ.data?.paket.map((p) => p.nama) ?? [];
+  return (
+    <div>
+      <h2 className="font-serif text-3xl font-bold">Panel Pemilik</h2>
+      <p className="mt-1 text-redup">
+        Kelola pelanggan, permohonan langganan, dan layanan CATETAMU.
+      </p>
+      <nav
+        aria-label="Menu pemilik"
+        className="mt-4 flex gap-2 overflow-x-auto pb-1"
+      >
+        {BAGIAN_PEMILIK.map((b) => (
+          <button
+            key={b.id}
+            type="button"
+            aria-current={bagian === b.id ? "page" : undefined}
+            onClick={() => onBukaBagian(b.id)}
+            className={`shrink-0 rounded-full border px-3 py-2 text-sm font-semibold whitespace-nowrap ${
+              bagian === b.id
+                ? "border-zamrud-gelap bg-zamrud-gelap text-white dark:text-[#10240f]"
+                : "border-garis bg-lembar text-tinta"
+            }`}
+          >
+            {b.label}
+          </button>
+        ))}
+      </nav>
+      <div className="mt-2">
+        {bagian === "dashboard" && <DashboardPemilik />}
+        {bagian === "permohonan" && <AntreanVerifikasiPembayaran />}
+        {bagian === "pelanggan" && (
+          <>
+            <KelolaKeluarga />
+            <BatalkanPaket />
+          </>
+        )}
+        {bagian === "template" && <TemplateUndanganPemilik />}
+        {bagian === "pengumuman" && (
+          <div className="mt-4">
+            <PengumumanPemilik
+              paketNamaList={paketNamaList}
+              keluargaList={keluargaList}
+            />
+          </div>
+        )}
+        {bagian === "laporan" && <LaporanPemilik />}
+        {bagian === "bantuan" && (
+          <div className="mt-6 border-t border-garis pt-4">
+            <h4 className="font-serif text-lg font-bold">
+              Antrean Bantuan / Dukungan
+            </h4>
+            <p className="mt-1 text-sm text-redup">
+              Balas tiket, ubah statusnya, dan — hanya bila benar-benar
+              diperlukan — minta persetujuan pemilik akun untuk melihat
+              data keluarganya. Tanpa persetujuan, bantuan diberikan dari
+              keterangan pengguna dan metadata layanan saja.
+            </p>
+            <div className="mt-3">
+              <DaftarTiket untukPemilik={true} />
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

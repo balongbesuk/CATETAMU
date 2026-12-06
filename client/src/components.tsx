@@ -1,7 +1,9 @@
-import { Leaf } from "lucide-react";
+import { Leaf, Moon, Sun } from "lucide-react";
+import { useState, type FormEvent } from "react";
 import type { ApiResponse } from "./api";
 import type { api } from "./api";
-import { formatRupiah, formatTanggal } from "./lib";
+import { bukaModePemilik, formatRupiah, formatTanggal } from "./lib";
+import { gantiTema, temaSaatIni, type Tema } from "./lib";
 
 /** Logo CATETAMU: tanda daun hijau dalam kotak membulat + nama aplikasi. */
 export function LogoCatetamu({ ringkas = false }: { ringkas?: boolean }) {
@@ -158,5 +160,134 @@ export function PesanGagal({ pesan }: { pesan: string }) {
     <p role="alert" className="mt-2 text-sm font-medium text-bahaya">
       {pesan}
     </p>
+  );
+}
+
+/** Tombol ganti tema terang/gelap. Pilihan tersimpan di perangkat ini. */
+export function TombolTema({ ringkas = false }: { ringkas?: boolean }) {
+  const [tema, setTema] = useState<Tema>(() => temaSaatIni());
+  return (
+    <button
+      type="button"
+      onClick={() => setTema(gantiTema())}
+      aria-label={
+        tema === "gelap" ? "Ganti ke tampilan terang" : "Ganti ke tampilan gelap"
+      }
+      title={
+        tema === "gelap" ? "Ganti ke tampilan terang" : "Ganti ke tampilan gelap"
+      }
+      className={
+        ringkas
+          ? "flex items-center justify-center rounded-lg px-3 py-2 text-sm font-semibold text-tinta hover:bg-paper"
+          : "flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium text-tinta hover:bg-paper"
+      }
+    >
+      {tema === "gelap" ? (
+        <Sun className="h-5 w-5" />
+      ) : (
+        <Moon className="h-5 w-5" />
+      )}
+      {ringkas ? "Tema" : tema === "gelap" ? "Tampilan terang" : "Tampilan gelap"}
+    </button>
+  );
+}
+
+/**
+ * Formulir sekali-pakai untuk membuka mode pemilik aplikasi di
+ * peramban ini (server mandiri). Kunci dikirim lewat navigasi ke
+ * /pemilik?kunci=... — server memasang cookie pemilik lalu mengarahkan
+ * kembali ke aplikasi. Kunci TIDAK disimpan di localStorage dan tidak
+ * dikirim ke aksi mana pun.
+ */
+export function FormulirKunciPemilik() {
+  const [kunci, setKunci] = useState("");
+  const [galat, setGalat] = useState("");
+
+  function kirim(e: FormEvent) {
+    e.preventDefault();
+    if (kunci.trim().length === 0) {
+      setGalat("Isi kunci pemilik terlebih dahulu.");
+      return;
+    }
+    bukaModePemilik(kunci);
+  }
+
+  return (
+    <form onSubmit={kirim} className="mt-3">
+      <label className="block text-sm font-medium">
+        Kunci pemilik aplikasi
+        <input
+          type="password"
+          autoComplete="off"
+          aria-label="Kunci pemilik aplikasi"
+          value={kunci}
+          onChange={(e) => setKunci(e.target.value)}
+          placeholder="Tempel kunci pemilik dari server"
+          className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
+        />
+      </label>
+      {galat && <PesanGagal pesan={galat} />}
+      <button
+        type="submit"
+        className="mt-2 w-full rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white dark:text-[#10240f]"
+      >
+        Buka Panel Pemilik
+      </button>
+      <p className="mt-2 text-xs leading-relaxed text-redup">
+        Kunci ini dipasang saat aplikasi dijalankan di server (di berkas
+        pengaturan server). Setelah dibuka sekali di peramban ini, Panel
+        Pemilik tetap terbuka selama 30 hari.
+      </p>
+    </form>
+  );
+}
+
+/**
+ * Kartu ajakan masuk yang tampil bila data gagal dimuat karena pengguna
+ * belum masuk di server publik (galat 401). Menjelaskan penyebabnya dan
+ * memberi jalan keluar: masuk/daftar akun, atau buka mode pemilik.
+ */
+export function PesanPerluMasuk({
+  onMasuk,
+  onDaftar,
+}: {
+  onMasuk: () => void;
+  onDaftar: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="mt-4 rounded-xl border border-garis bg-lembar p-4"
+    >
+      <p className="font-serif text-lg font-bold">Kamu belum masuk.</p>
+      <p className="mt-1 text-sm leading-relaxed text-redup">
+        Di server publik, data acara dan tamu hanya dapat dibuka setelah
+        masuk. Mode tanpa login (pemilik perangkat) tidak berlaku di sini —
+        masuk dengan akunmu, atau buka mode pemilik aplikasi bila kamu
+        pemilik server ini.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={onMasuk}
+          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white dark:text-[#10240f]"
+        >
+          Masuk
+        </button>
+        <button
+          type="button"
+          onClick={onDaftar}
+          className="rounded-lg border border-garis px-4 py-2 font-semibold"
+        >
+          Daftar gratis
+        </button>
+      </div>
+      <details className="mt-3">
+        <summary className="cursor-pointer text-sm font-semibold text-zamrud-gelap">
+          Saya pemilik aplikasi (server) — buka Panel Pemilik
+        </summary>
+        <FormulirKunciPemilik />
+      </details>
+    </div>
   );
 }

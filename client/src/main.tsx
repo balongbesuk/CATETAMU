@@ -3,7 +3,13 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { terapkanTema } from "./lib";
 import "./theme.css";
+
+// Terapkan tema (terang/gelap) sebelum render pertama, supaya tidak ada
+// kedipan tema. Pilihan tersimpan di localStorage; bila belum ada,
+// mengikuti preferensi sistem.
+terapkanTema();
 
 const rootEl = document.querySelector<HTMLElement>("[data-generated-space-root]");
 if (!rootEl) {

@@ -3,8 +3,13 @@ import { useState, type FormEvent } from "react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api } from "./api";
-import { PesanGagal, RiwayatOrang, type RingkasanOrang } from "./components";
-import { formatRupiah, unduhBase64, unduhTeks } from "./lib";
+import {
+  PesanGagal,
+  PesanPerluMasuk,
+  RiwayatOrang,
+  type RingkasanOrang,
+} from "./components";
+import { formatRupiah, perluMasuk, unduhBase64, unduhTeks } from "./lib";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -96,7 +101,13 @@ export function HalamanCari({ kataAwal }: { kataAwal?: string }) {
   );
 }
 
-export function HalamanRangkuman() {
+export function HalamanRangkuman({
+  onMasuk,
+  onDaftar,
+}: {
+  onMasuk: () => void;
+  onDaftar: () => void;
+}) {
   const [urut, setUrut] = useState<"total" | "nama" | "kehadiran">("total");
   const rangkuman = useQuery({
     queryKey: ["summary", urut],
@@ -158,7 +169,10 @@ export function HalamanRangkuman() {
         />
       )}
       {rangkuman.isPending && <p role="status" className="mt-4">Memuat rangkuman…</p>}
-      {rangkuman.error && (
+      {rangkuman.error && perluMasuk(rangkuman.error) && (
+        <PesanPerluMasuk onMasuk={onMasuk} onDaftar={onDaftar} />
+      )}
+      {rangkuman.error && !perluMasuk(rangkuman.error) && (
         <PesanGagal pesan="Rangkuman belum dapat dimuat. Coba lagi." />
       )}
       {rangkuman.data && (

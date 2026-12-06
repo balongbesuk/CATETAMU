@@ -352,6 +352,17 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // GET /mode-pemilik -> { pemilik: true/false }: dipakai klien untuk
+    // tahu apakah peramban ini sudah membuka mode pemilik (cookie
+    // pemilik). Cookie-nya HttpOnly sehingga tidak bisa dibaca langsung
+    // oleh JavaScript; endpoint ini hanya menjawab ya/tidak, tanpa
+    // membocorkan kunci apa pun. Bila kunci pemilik tidak dipasang
+    // (mode lokal), selalu false.
+    if (req.method === "GET" && path === "/mode-pemilik") {
+      kirimJson(res, 200, { pemilik: adalahPemilik(req) });
+      return;
+    }
+
     if ((req.method === "GET" || req.method === "HEAD") && path.startsWith("/files/")) {
       const kunciBerkas = decodeURIComponent(path.slice("/files/".length));
       const bagian = kunciBerkas

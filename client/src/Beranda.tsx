@@ -467,13 +467,16 @@ export function HalamanMasuk({
     <div className="flex min-h-dvh flex-col bg-zamrud-lembut/40 text-tinta">
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-4">
         <LogoCatetamu />
-        <button
-          type="button"
-          onClick={onKembali}
-          className="rounded-xl border border-garis bg-lembar px-4 py-2 text-sm font-semibold"
-        >
-          ← Halaman Depan
-        </button>
+        <div className="flex items-center gap-2">
+          <TombolTema ringkas />
+          <button
+            type="button"
+            onClick={onKembali}
+            className="rounded-xl border border-garis bg-lembar px-4 py-2 text-sm font-semibold"
+          >
+            ← Halaman Depan
+          </button>
+        </div>
       </header>
 
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 pb-16">
@@ -626,8 +629,17 @@ export function HalamanMasuk({
                 </button>
                 <p className="mt-2 text-center text-sm leading-relaxed text-redup">
                   Tanpa akun: membuka data keluarga bawaan yang tersimpan di
-                  perangkat ini, seperti sebelumnya.
+                  perangkat ini, seperti sebelumnya. Di server publik, mode
+                  ini baru bisa membuka data setelah kamu masuk sebagai
+                  pemilik aplikasi di bawah ini — kalau tidak, dashboard
+                  akan meminta kamu masuk.
                 </p>
+                <details className="mt-3">
+                  <summary className="cursor-pointer text-center text-sm font-semibold text-zamrud-gelap">
+                    Saya pemilik aplikasi (server) — buka Panel Pemilik
+                  </summary>
+                  <FormulirKunciPemilik />
+                </details>
               </div>
             </>
           )}

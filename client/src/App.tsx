@@ -6,12 +6,19 @@ import {
   BarChart3,
   CalendarDays,
   Clock,
+  FileText,
   House,
+  Inbox,
+  KeyRound,
   LayoutDashboard,
+  LayoutTemplate,
+  LifeBuoy,
+  Megaphone,
   PenLine,
   ScanLine,
   Search,
   Settings,
+  Tag,
   UserRound,
   Users,
 } from "lucide-react";
@@ -19,6 +26,7 @@ import type { Actions } from "../../server/src/actions";
 import {
   ambilSudahMasuk,
   api,
+  cekModePemilik,
   simpanKeluargaAktif,
   simpanSudahMasuk,
 } from "./api";
@@ -27,13 +35,58 @@ import { BannerPengumuman, HalamanAkun, NotifikasiUndangan } from "./Akun";
 import { HalamanDepan, HalamanMasuk } from "./Beranda";
 import { HalamanCari, HalamanRangkuman } from "./CariRangkuman";
 import { HalamanPengaturan } from "./Pengaturan";
+import {
+  HalamanPanelPemilik,
+  type BagianPemilik,
+} from "./Pemilik";
 import { HalamanUndanganPublik } from "./Undangan";
-import { InisialNama, LogoCatetamu, PesanGagal } from "./components";
-import { formatRupiah, formatTanggal, formatTanggalWaktu } from "./lib";
+import {
+  InisialNama,
+  LogoCatetamu,
+  PesanGagal,
+  PesanPerluMasuk,
+  TombolTema,
+} from "./components";
+import {
+  formatRupiah,
+  formatTanggal,
+  formatTanggalWaktu,
+  perluMasuk,
+} from "./lib";
 
 const FIELDS = actionFields<typeof Actions>();
 
-type Tab = "dashboard" | "acara" | "cari" | "rangkuman" | "akun" | "pengaturan";
+type Tab = "dashboard" | "acara" | "cari" | "rangkuman" | "akun" | "pengaturan" | "pemilik";
+
+type ItemMenuPemilik = BagianPemilik | "paket" | "kunci" | "pengaturan";
+
+// Menu pemilik: hanya ini yang tampil saat peramban sudah membuka mode
+// pemilik (cookie pemilik). Menu keluarga disembunyikan seluruhnya —
+// pemilik tidak memindai foto, tidak menambah tamu, dan tidak melihat
+// rangkuman keluarga. "paket", "kunci", dan "pengaturan" membuka halaman
+// Pengaturan (bagian paket / kunci API / atas halaman).
+const MENU_PEMILIK: {
+  id: ItemMenuPemilik;
+  label: string;
+  labelPonsel: string;
+  ikon: ReactNode;
+}[] = [
+  { id: "dashboard", label: "Dashboard Pemilik", labelPonsel: "Pemilik", ikon: <LayoutDashboard className="h-5 w-5" /> },
+  { id: "permohonan", label: "Permohonan Langganan", labelPonsel: "Permohonan", ikon: <Inbox className="h-5 w-5" /> },
+  { id: "pelanggan", label: "Kelola Pelanggan", labelPonsel: "Pelanggan", ikon: <Users className="h-5 w-5" /> },
+  { id: "paket", label: "Paket & Harga", labelPonsel: "Paket", ikon: <Tag className="h-5 w-5" /> },
+  { id: "kunci", label: "Kunci API OCR Server", labelPonsel: "Kunci API", ikon: <KeyRound className="h-5 w-5" /> },
+  { id: "template", label: "Template Undangan", labelPonsel: "Template", ikon: <LayoutTemplate className="h-5 w-5" /> },
+  { id: "pengumuman", label: "Pengumuman", labelPonsel: "Pengumuman", ikon: <Megaphone className="h-5 w-5" /> },
+  { id: "laporan", label: "Laporan Pemilik", labelPonsel: "Laporan", ikon: <FileText className="h-5 w-5" /> },
+  { id: "bantuan", label: "Bantuan / Dukungan", labelPonsel: "Bantuan", ikon: <LifeBuoy className="h-5 w-5" /> },
+  { id: "pengaturan", label: "Pengaturan Server", labelPonsel: "Pengaturan", ikon: <Settings className="h-5 w-5" /> },
+];
+
+// Menu bawah ponsel (mode pemilik): 6 yang paling sering dipakai.
+const MENU_PONSEL_PEMILIK = MENU_PEMILIK.filter((m) =>
+  ["dashboard", "permohonan", "pelanggan", "paket", "laporan", "pengaturan"].includes(m.id),
+);
 type Tampilan = "depan" | "masuk" | "aplikasi";
 
 interface TujuanDetail {
@@ -88,6 +141,8 @@ function Dashboard({
   onBuatAcara,
   onBukaDraf,
   onBukaDibantu,
+  onMasuk,
+  onDaftar,
 }: {
   onBukaAcara: (id: number) => void;
   onCari: (kata: string) => void;
@@ -95,6 +150,8 @@ function Dashboard({
   onBuatAcara: () => void;
   onBukaDraf: (acaraId: number, scanId: number) => void;
   onBukaDibantu: (keluargaId: number, acaraId: number) => void;
+  onMasuk: () => void;
+  onDaftar: () => void;
 }) {
   const [kata, setKata] = useState("");
   const dash = useQuery({
@@ -108,7 +165,13 @@ function Dashboard({
   }
 
   if (dash.isPending) return <p role="status">Memuat dashboard…</p>;
-  if (dash.error || !dash.data) {
+  if (dash.error) {
+    if (perluMasuk(dash.error)) {
+      return <PesanPerluMasuk onMasuk={onMasuk} onDaftar={onDaftar} />;
+    }
+    return <PesanGagal pesan="Dashboard belum dapat dimuat. Coba lagi." />;
+  }
+  if (!dash.data) {
     return <PesanGagal pesan="Dashboard belum dapat dimuat. Coba lagi." />;
   }
   const d = dash.data;
@@ -522,11 +585,15 @@ function HalamanAcara({
   tampilForm,
   setTampilForm,
   onDibuat,
+  onMasuk,
+  onDaftar,
 }: {
   onBukaAcara: (id: number) => void;
   tampilForm: boolean;
   setTampilForm: (v: boolean) => void;
   onDibuat: (id: number) => void;
+  onMasuk: () => void;
+  onDaftar: () => void;
 }) {
   const dash = useQuery({
     queryKey: ["dashboard"],
@@ -555,7 +622,10 @@ function HalamanAcara({
         </div>
       )}
       {dash.isPending && <p role="status" className="mt-4">Memuat acara…</p>}
-      {dash.error && (
+      {dash.error && perluMasuk(dash.error) && (
+        <PesanPerluMasuk onMasuk={onMasuk} onDaftar={onDaftar} />
+      )}
+      {dash.error && !perluMasuk(dash.error) && (
         <PesanGagal pesan="Daftar acara belum dapat dimuat. Coba lagi." />
       )}
       {dash.data && dash.data.acara.length === 0 && !tampilForm && (
@@ -578,6 +648,11 @@ export function App() {
   const [tampilFormAcara, setTampilFormAcara] = useState(false);
   const [versiSesi, setVersiSesi] = useState(0);
   const [kodeUndangan, setKodeUndangan] = useState("");
+  const [bagianPemilik, setBagianPemilik] =
+    useState<BagianPemilik>("dashboard");
+  const [sorotPengaturan, setSorotPengaturan] = useState<
+    "paket" | "api-key" | null
+  >(null);
   // Halaman depan (website) dan halaman masuk mengikuti mockup acuan:
   // pengunjung baru mendarat di halaman depan; perangkat yang sudah
   // pernah masuk (akun atau pemilik perangkat) langsung ke aplikasi.
@@ -600,6 +675,29 @@ export function App() {
     queryFn: () => api.getMyAccount({}),
     enabled: tampilan === "aplikasi",
   });
+
+  // Mode pemilik: peramban ini sudah membuka /pemilik?kunci=... (cookie
+  // pemilik). Bila ya, yang tampil hanya menu pemilik; menu keluarga
+  // disembunyikan. Bila tidak (termasuk di prototipe Muse), yang tampil
+  // menu keluarga seperti biasa.
+  const modePemilikQ = useQuery({
+    queryKey: ["modePemilik"],
+    queryFn: () => cekModePemilik(),
+    enabled: tampilan === "aplikasi",
+    staleTime: Infinity,
+  });
+  const modePemilik = modePemilikQ.data === true;
+
+  // Begitu ketahuan mode pemilik, pindah dari menu keluarga (yang akan
+  // gagal dimuat tanpa sesi keluarga) ke Panel Pemilik.
+  useEffect(() => {
+    if (modePemilik && tab !== "pemilik" && tab !== "pengaturan") {
+      setTab("pemilik");
+      setBagianPemilik("dashboard");
+      setDetail(null);
+      setTampilFormAcara(false);
+    }
+  }, [modePemilik]);
 
   // Tautan undangan yang dibuka lewat pagar lokasi (#undangan=KODE)
   // diarahkan ke menu Akun dengan kodenya terisi.
@@ -644,6 +742,40 @@ export function App() {
     setTampilFormAcara(false);
   }
 
+  function pilihBagianPemilik(id: ItemMenuPemilik) {
+    if (id === "paket" || id === "kunci" || id === "pengaturan") {
+      setSorotPengaturan(
+        id === "paket" ? "paket" : id === "kunci" ? "api-key" : null,
+      );
+      setTab("pengaturan");
+      setDetail(null);
+      setTampilFormAcara(false);
+      return;
+    }
+    setBagianPemilik(id);
+    setTab("pemilik");
+    setDetail(null);
+    setTampilFormAcara(false);
+  }
+
+  // Item menu yang sedang aktif (untuk aria-current dan sorotan).
+  function menuPemilikAktif(id: ItemMenuPemilik): boolean {
+    if (id === "paket") return tab === "pengaturan" && sorotPengaturan === "paket";
+    if (id === "kunci") return tab === "pengaturan" && sorotPengaturan === "api-key";
+    if (id === "pengaturan") return tab === "pengaturan" && sorotPengaturan === null;
+    return tab === "pemilik" && bagianPemilik === id;
+  }
+
+  function keMasuk() {
+    setModeMasuk("masuk");
+    setTampilan("masuk");
+  }
+
+  function keDaftar() {
+    setModeMasuk("daftar");
+    setTampilan("masuk");
+  }
+
   if (tokenPublik !== null) {
     return <HalamanUndanganPublik tokenAwal={tokenPublik} />;
   }
@@ -685,12 +817,16 @@ export function App() {
   const acaraSamping = dSamping
     ? (dSamping.acaraTerdekat ?? dSamping.acara[0] ?? null)
     : null;
-  const namaPengguna = akunSamping.data?.masuk
-    ? (akunSamping.data.profil?.nama ?? "Pengguna")
-    : "Pemilik Perangkat";
-  const peranPengguna = akunSamping.data?.masuk
-    ? `Pemilik ${akunSamping.data.profil?.keluargaNama ?? "keluarga"}`
-    : (dSamping?.keluargaAktifNama ?? "Keluarga bawaan perangkat");
+  const namaPengguna = modePemilik
+    ? "Pemilik Aplikasi"
+    : akunSamping.data?.masuk
+      ? (akunSamping.data.profil?.nama ?? "Pengguna")
+      : "Pemilik Perangkat";
+  const peranPengguna = modePemilik
+    ? "Panel Pemilik"
+    : akunSamping.data?.masuk
+      ? `Pemilik ${akunSamping.data.profil?.keluargaNama ?? "keluarga"}`
+      : (dSamping?.keluargaAktifNama ?? "Keluarga bawaan perangkat");
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-3xl bg-paper text-tinta lg:max-w-7xl">
@@ -700,49 +836,73 @@ export function App() {
           MENU
         </p>
         <nav aria-label="Menu utama" className="mt-2 flex flex-col gap-1">
-          {MENU.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              aria-current={tab === m.id && !detail ? "page" : undefined}
-              onClick={() => pilihTab(m.id)}
-              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium ${
-                tab === m.id && !detail
-                  ? "bg-zamrud-lembut font-bold text-zamrud-gelap"
-                  : "text-tinta hover:bg-paper"
-              }`}
-            >
-              {m.ikon}
-              {m.label}
-            </button>
-          ))}
-          <div className="my-2 border-t border-garis" aria-hidden="true" />
-          <button
-            type="button"
-            disabled={!acaraSamping}
-            onClick={() => acaraSamping && bukaDetail(acaraSamping.id, "scan")}
-            className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium text-tinta hover:bg-paper disabled:opacity-40"
-          >
-            <ScanLine className="h-5 w-5" />
-            Pindai Foto
-          </button>
-          <button
-            type="button"
-            disabled={!acaraSamping}
-            onClick={() =>
-              acaraSamping && bukaDetail(acaraSamping.id, "manual")
-            }
-            className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium text-tinta hover:bg-paper disabled:opacity-40"
-          >
-            <PenLine className="h-5 w-5" />
-            Tambah Manual
-          </button>
+          {modePemilik
+            ? MENU_PEMILIK.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-current={
+                    menuPemilikAktif(m.id) && !detail ? "page" : undefined
+                  }
+                  onClick={() => pilihBagianPemilik(m.id)}
+                  className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium ${
+                    menuPemilikAktif(m.id) && !detail
+                      ? "bg-zamrud-lembut font-bold text-zamrud-gelap"
+                      : "text-tinta hover:bg-paper"
+                  }`}
+                >
+                  {m.ikon}
+                  {m.label}
+                </button>
+              ))
+            : MENU.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-current={tab === m.id && !detail ? "page" : undefined}
+                  onClick={() => pilihTab(m.id)}
+                  className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium ${
+                    tab === m.id && !detail
+                      ? "bg-zamrud-lembut font-bold text-zamrud-gelap"
+                      : "text-tinta hover:bg-paper"
+                  }`}
+                >
+                  {m.ikon}
+                  {m.label}
+                </button>
+              ))}
+          {!modePemilik && (
+            <>
+              <div className="my-2 border-t border-garis" aria-hidden="true" />
+              <button
+                type="button"
+                disabled={!acaraSamping}
+                onClick={() => acaraSamping && bukaDetail(acaraSamping.id, "scan")}
+                className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium text-tinta hover:bg-paper disabled:opacity-40"
+              >
+                <ScanLine className="h-5 w-5" />
+                Pindai Foto
+              </button>
+              <button
+                type="button"
+                disabled={!acaraSamping}
+                onClick={() =>
+                  acaraSamping && bukaDetail(acaraSamping.id, "manual")
+                }
+                className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium text-tinta hover:bg-paper disabled:opacity-40"
+              >
+                <PenLine className="h-5 w-5" />
+                Tambah Manual
+              </button>
+            </>
+          )}
         </nav>
         <div className="mt-auto">
+          <TombolTema />
           <button
             type="button"
             onClick={() => setTampilan("depan")}
-            className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-garis px-3 py-2.5 font-semibold"
+            className="mt-2 mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-garis px-3 py-2.5 font-semibold"
           >
             <House className="h-5 w-5" /> Halaman Depan
           </button>
@@ -765,22 +925,43 @@ export function App() {
           aria-label="Menu utama"
           className="sticky top-0 z-10 hidden border-b border-garis bg-paper/95 backdrop-blur sm:block lg:hidden"
         >
-          <div className="flex gap-1 px-3 py-2">
-            {MENU.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                aria-current={tab === m.id && !detail ? "page" : undefined}
-                onClick={() => pilihTab(m.id)}
-                className={`rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap ${
-                  tab === m.id && !detail
-                    ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
-                    : "text-tinta"
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
+          <div className="flex items-center gap-1 overflow-x-auto px-3 py-2">
+            {modePemilik
+              ? MENU_PEMILIK.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    aria-current={
+                      menuPemilikAktif(m.id) && !detail ? "page" : undefined
+                    }
+                    onClick={() => pilihBagianPemilik(m.id)}
+                    className={`rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap ${
+                      menuPemilikAktif(m.id) && !detail
+                        ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
+                        : "text-tinta"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))
+              : MENU.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    aria-current={tab === m.id && !detail ? "page" : undefined}
+                    onClick={() => pilihTab(m.id)}
+                    className={`rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap ${
+                      tab === m.id && !detail
+                        ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
+                        : "text-tinta"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+            <span className="ml-auto shrink-0">
+              <TombolTema ringkas />
+            </span>
           </div>
         </nav>
 
@@ -817,6 +998,8 @@ export function App() {
                     bukaDetail(acaraId, undefined, scanId)
                   }
                   onBukaDibantu={bukaDibantu}
+                  onMasuk={keMasuk}
+                  onDaftar={keDaftar}
                 />
               )}
             </>
@@ -829,19 +1012,29 @@ export function App() {
                 setTampilFormAcara(false);
                 bukaDetail(id);
               }}
+              onMasuk={keMasuk}
+              onDaftar={keDaftar}
             />
           ) : tab === "cari" ? (
             <HalamanCari key={kataCari} kataAwal={kataCari} />
           ) : tab === "rangkuman" ? (
-            <HalamanRangkuman />
+            <HalamanRangkuman onMasuk={keMasuk} onDaftar={keDaftar} />
           ) : tab === "akun" ? (
             <HalamanAkun
               kodeAwal={kodeUndangan}
               onSesiBerubah={() => setVersiSesi((v) => v + 1)}
               onBukaAcara={bukaDibantu}
             />
+          ) : tab === "pemilik" ? (
+            <HalamanPanelPemilik
+              bagian={bagianPemilik}
+              onBukaBagian={pilihBagianPemilik}
+            />
           ) : (
-            <HalamanPengaturan />
+            <HalamanPengaturan
+              modePemilik={modePemilik}
+              sorot={sorotPengaturan}
+            />
           )}
           <p className="mt-8 text-center lg:hidden">
             <button
@@ -860,23 +1053,43 @@ export function App() {
         className="fixed inset-x-0 bottom-0 z-20 border-t border-garis bg-paper/97 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
         <div className="mx-auto grid max-w-3xl grid-cols-6">
-          {MENU.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              aria-label={m.label}
-              aria-current={tab === m.id && !detail ? "page" : undefined}
-              onClick={() => pilihTab(m.id)}
-              className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[11px] leading-tight font-semibold whitespace-nowrap ${
-                tab === m.id && !detail
-                  ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
-                  : "text-tinta"
-              }`}
-            >
-              {m.ikon}
-              {m.labelPonsel}
-            </button>
-          ))}
+          {modePemilik
+            ? MENU_PONSEL_PEMILIK.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-label={m.label}
+                  aria-current={
+                    menuPemilikAktif(m.id) && !detail ? "page" : undefined
+                  }
+                  onClick={() => pilihBagianPemilik(m.id)}
+                  className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[11px] leading-tight font-semibold whitespace-nowrap ${
+                    menuPemilikAktif(m.id) && !detail
+                      ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
+                      : "text-tinta"
+                  }`}
+                >
+                  {m.ikon}
+                  {m.labelPonsel}
+                </button>
+              ))
+            : MENU.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-label={m.label}
+                  aria-current={tab === m.id && !detail ? "page" : undefined}
+                  onClick={() => pilihTab(m.id)}
+                  className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[11px] leading-tight font-semibold whitespace-nowrap ${
+                    tab === m.id && !detail
+                      ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
+                      : "text-tinta"
+                  }`}
+                >
+                  {m.ikon}
+                  {m.labelPonsel}
+                </button>
+              ))}
         </div>
       </nav>
     </div>
