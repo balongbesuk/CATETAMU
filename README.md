@@ -2,6 +2,8 @@
 
 Aplikasi web pencatat buku tamu acara (hajatan, khitanan, pernikahan, ulang tahun, dan acara keluarga lainnya) berbahasa Indonesia. CATETAMU memindai foto halaman buku tamu tulisan tangan menjadi data terstruktur, menyediakan entri manual, pencarian tamu, pencocokan nama pintar, dan rangkuman nominal antar acara — sehingga penyelenggara acara tidak perlu lagi menebak berapa nominal yang pernah diberikan seseorang pada acara sebelumnya.
 
+Situs live: https://catetamu.galaxynet.my.id
+
 Dokumen kebutuhan produk lengkap ada di [`docs/PRD.md`](docs/PRD.md) (PRD v1.9), dan acuan tampilan ada di [`docs/desain/`](docs/desain/).
 
 ## Cara memakai
@@ -55,79 +57,173 @@ CATETAMU dipakai lewat browser — di HP maupun di komputer. Tidak perlu memasan
 ### Tampilan
 Antarmuka mobile-first mengikuti acuan di `docs/desain/`: menu ponsel berupa bilah bawah tetap, tombol besar yang mudah disentuh, dan dapat ditambahkan ke layar utama perangkat.
 
-## Cara memasang sendiri
+## Cara memasang sendiri (di VPS)
 
-Buat yang mau memasang CATETAMU dari kode sumbernya, caranya seperti memasang aplikasi web pada umumnya.
+Cara di bawah ini **sudah dicoba langsung dan berhasil** di VPS pada 6 Desember 2026. Hasilnya: https://catetamu.galaxynet.my.id
 
-### Yang dibutuhkan
+Yang dipakai waktu itu:
+- VPS Linux (Armbian, 4 core, RAM 1,87 GB), panel aaPanel 8, Nginx, Node v24
+- Domain sendiri + akun Cloudflare yang sudah terhubung
+- Cloudflare Zero Trust Tunnel yang sudah jalan di VPS itu
 
-- **Git** — untuk mengunduh kode.
-- **Bun 1.3.10** — runtime dan package manager yang dipakai proyek ini (lihat `"packageManager"` di `package.json`).
-- **Browser modern** — di HP maupun di komputer. Di HP, aplikasi bisa ditambahkan ke layar utama supaya terasa seperti aplikasi biasa.
+CATETAMU sendiri kecil: sekitar **300–500 MB** termasuk dependensi. Yang besar biasanya cache lama di server, bukan CATETAMU.
 
-### 1. Unduh kode
+### Langkah 0 — Cek sisa disk dulu
 
 ```bash
-git clone https://github.com/rtofreak/CATETAMU.git
-cd CATETAMU
+df -h
 ```
 
-### 2. Pasang dependensi
+Waktu itu disk hampir penuh: sisa 3,8 GB dari 29 GB. Yang dibersihkan hanya cache (file sementara yang aman dihapus):
+
+```bash
+npm cache clean --force
+apt-get clean
+pip3 cache purge
+```
+
+Cache Yarn (4,5 GB) juga dihapus — waktu itu perintah `yarn` tidak ada di server, jadi folder cache-nya dihapus langsung. Setelah dibersihkan, ruang kosong jadi 11 GB.
+
+Jangan hapus: `node_modules` aplikasi lain, arsip backup, dan folder data aplikasi yang sedang jalan.
+
+### Langkah 1 — Pasang Bun
+
+Bun belum ada di server, jadi dipasang manual lewat Terminal (aaPanel → Terminal, atau SSH):
+
+```bash
+curl -fsSL https://bun.com/install | bash
+```
+
+Periksa:
+
+```bash
+bun --version
+```
+
+Hasilnya waktu itu: **Bun 1.4.5**, terpasang di `/root/.bun/bin/bun`. Kalau perintah `bun` tidak dikenal setelah instalasi, tutup terminal lalu buka lagi, atau pakai alamat lengkapnya `/root/.bun/bin/bun`.
+
+### Langkah 2 — Ambil kode
+
+```bash
+cd /www/wwwroot
+git clone https://github.com/rtofreak/CATETAMU.git catetamu
+cd catetamu/standalone
+```
+
+Folder `standalone/` adalah versi CATETAMU yang jalan sendiri di server (tanpa layanan lain). Detail teknisnya ada di [`standalone/README.md`](standalone/README.md).
+
+### Langkah 3 — Pasang paket & build
+
+Masih di dalam folder `standalone/`:
 
 ```bash
 bun install
-```
-
-Perintah ini memasang semua paket yang tercatat di `bun.lock`.
-
-### 3. Build aplikasi
-
-```bash
 bun run build
 ```
 
-Build menghasilkan hasil jadi aplikasi: tampilan di `client/dist/` dan logika server di `server/dist/`. Perintah lain yang tersedia (semuanya ada di `package.json`):
+Waktu itu terpasang 216 paket. Build membuat tampilan di `public/` dan server di `dist/server.mjs`. Database (SQLite lokal di `standalone/data/catetamu.db`) dibuat dan dimigrasi otomatis saat server pertama kali menyala (migrasi 0001–0007).
+
+### Langkah 4 — Isi kunci pemilik
+
+Sebelum dijalankan di internet, isi dulu kunci pemilik di `standalone/ecosystem.config.cjs`:
+
+- `CATETAMU_KUNCI_PEMILIK`: isi dengan kunci acak buatanmu sendiri, minimal 16 karakter. Contoh membuatnya:
 
 ```bash
-bun run typecheck    # pemeriksaan tipe klien & server
-bun run build:server # hanya build server
-bun run build:client # hanya build klien
+openssl rand -hex 24
 ```
 
-Hasil build (`client/dist/`, `server/dist/`) sengaja tidak masuk repositori (lihat `.gitignore`).
+- `interpreter`: isi `/root/.bun/bin/bun`
+- `PORT`: `8787`, `HOST`: `127.0.0.1` (biarkan seperti itu)
 
-### 4. Jalankan
+Jangan biarkan kunci pemilik berisi contoh dari repo — contoh itu sudah diketahui publik. Kunci ini yang membuka Panel Pemilik lewat `domain-kamu/pemilik?kunci=<kuncimu>`.
 
-Setelah build selesai, jalankan aplikasi dari hasil build tersebut, lalu buka di browser. Halaman depan akan menampilkan tombol **Masuk** dan **Daftar** — dari sana ikuti langkah di [Cara memakai](#cara-memakai).
+### Langkah 5 — Jalankan terus dengan PM2
 
-### Pengaturan kunci OCR
+Masih di folder `standalone/`:
 
-Kunci API untuk pembaca foto (Datalab/Chandra sebagai jalur utama, Gemini AI Studio sebagai cadangan, Google Vision sebagai jalur terakhir) **diatur dari dalam aplikasi**, di halaman Pengaturan — bukan dari kode. Pengguna gratis mengatur kuncinya sendiri, pengguna berbayar diaturkan pemilik server. **Jangan pernah menulis kunci API di kode sumber, di file konfigurasi, atau di commit.**
+```bash
+pm2 start ecosystem.config.cjs
+pm2 save
+pm2 startup
+```
 
-Tidak ada file `.env` yang diperlukan: aplikasi tidak membaca environment variable, dan berkas `.env`, basis data (`app.db`), serta folder unggahan (`blobs/`) sudah masuk `.gitignore`.
+`pm2 startup` menampilkan satu perintah lagi — jalankan perintah itu supaya PM2 ikut menyala kalau server restart.
 
-### Basis data
+Periksa:
 
-- Basis data: **SQLite** melalui Drizzle ORM; skema ada di `server/src/schema.ts`.
-- Migrasi SQL ada di `drizzle/` dan diterapkan **berurutan** sesuai `drizzle/meta/_journal.json`:
+```bash
+pm2 status
+pm2 logs catetamu
+curl 127.0.0.1:8787
+```
 
-| Migrasi | Isi |
+Kalau log menampilkan "CATETAMU versi mandiri berjalan" dan `curl` mengembalikan halaman depan, aplikasi sudah jalan — baru di dalam server, belum di internet.
+
+### Langkah 6 — Buka ke internet lewat Cloudflare Tunnel
+
+CATETAMU dibuka ke internet lewat **Cloudflare Zero Trust Tunnel**, bukan lewat alamat IP langsung. Cara ini sama dengan proyek lain di VPS ini, dan SSL diurus Cloudflare — tidak perlu pasang Let's Encrypt.
+
+1. Buka dashboard Cloudflare → **Zero Trust → Networks → Tunnels** → pilih tunnel yang sudah jalan di VPS-mu → **Configure → Public Hostname** → **Add**.
+2. Isi:
+   - **Hostname**: subdomain CATETAMU-mu, mis. `catetamu.domain-kamu.id`
+   - **Service**: `http://127.0.0.1:8787` (tipe HTTP)
+3. Di menu **DNS** domain itu, buat record:
+   - **Type**: CNAME
+   - **Name**: `catetamu` (atau nama subdomainmu)
+   - **Target**: `<id-tunnel>.cfargotunnel.com`
+   - **Proxy status**: Proxied (awan oranye menyala)
+4. Jangan pakai A record yang menunjuk langsung ke IP VPS — itu bukan cara yang dipakai proyek lain di server ini.
+
+Tunggu sebentar sampai DNS menyebar, lalu buka `https://subdomain-kamu` di browser.
+
+### Langkah 7 — Cek & atur kunci scan foto
+
+1. Buka alamat CATETAMU-mu → halaman depan tampil.
+2. Buka sekali `domain-kamu/pemilik?kunci=<kuncimu>` di browsermu → kamu masuk sebagai pemilik.
+3. **Atur kunci Datalab** di **Pengaturan → API Key OCR**. Kunci diatur dari dalam aplikasi — jangan ditulis di kode, di file konfigurasi, atau di commit. Tanpa kunci ini, pindai foto akan gagal: waktu deploy pertama, scan belum bisa sampai kunci ini diatur.
+4. Coba pindai satu halaman buku tamu untuk memastikan bacaan foto jalan.
+
+### Memperbarui ke versi terbaru
+
+```bash
+cd /www/wwwroot/catetamu
+git pull
+cd standalone
+bun install
+bun run build
+pm2 restart catetamu
+```
+
+Migrasi baru (bila ada) diterapkan otomatis saat server menyala. Data di `standalone/data/` tidak tersentuh.
+
+### Cadangan (backup)
+
+Seluruh data pengguna hanya ada di folder `standalone/data/`:
+
+- `data/catetamu.db` — database (acara, tamu, akun, paket, RSVP…)
+- `data/files/` — foto scan, bukti transfer, foto sampul undangan
+
+Salin folder itu berkala ke tempat lain. Untuk pindah server: salin folder `data/` apa adanya ke pemasangan baru, selesai.
+
+### Kalau ada masalah
+
+| Gejala | Periksa |
 | --- | --- |
-| `0001_initial.sql` | Tabel awal |
-| `0002_skema_catetamu_tahap_1.sql` | Skema inti Tahap 1 (acara, orang, catatan tamu, hasil scan) |
-| `0003_baris_draf_scan_tersimpan.sql` | Baris draf scan tersimpan |
-| `0004_hash_foto_scan_untuk_deteksi_duplikat.sql` | Sidik jari foto untuk deteksi duplikat |
-| `0005_paket_berbayar_dan_verifikasi_pembayaran.sql` | Paket berbayar & verifikasi pembayaran |
-| `0006_tahap_3_akun_undangan_pengumuman_bantuan.sql` | Akun, undangan anggota, pengumuman, bantuan |
-| `0007_undangan_digital_versi_2.sql` | Undangan digital Versi 2.0 |
+| Halaman depan tidak tampil / tunnel error | Ingress tunnel sudah ditambahkan? (Langkah 6.) Cek juga `pm2 status` — proses harus `online` |
+| `502 Bad Gateway` | Proses mati: `pm2 logs catetamu`; pastikan `PORT` di PM2 sama dengan service tunnel (8787) |
+| Situs tampil "Aplikasi web belum dibangun" | `bun run build` belum dijalankan di folder `standalone/` |
+| Scan selalu gagal | Kunci Datalab belum diatur di Pengaturan → API Key OCR; `pm2 logs catetamu` mencatat sebab sebenarnya |
+| Panel Pemilik menolak (403) | Buka `/pemilik?kunci=…` di browser yang sama; pastikan kunci pemilik sudah diisi lalu `pm2 restart catetamu --update-env` |
+| Perintah `bun` tidak dikenal | Pakai alamat lengkap `/root/.bun/bin/bun`, atau buka ulang terminal |
 
-- **Cadangkan basis data dan folder unggahan secara berkala** — keduanya tidak ada di repositori dan tidak dapat dipulihkan dari Git bila hilang.
-- Kata sandi akun tersimpan sebagai hash; token tautan undangan digital tersimpan hanya sebagai hash.
+Detail teknis lengkap (variabel lingkungan, Supervisor sebagai pengganti PM2, contoh Nginx) ada di [`standalone/README.md`](standalone/README.md).
 
 ## Teknologi
 
 - **Tampilan**: React 19 + TypeScript, TanStack Query, Tailwind CSS 4 (`client/`).
 - **Server**: aksi server bertipe dengan validasi Zod, basis data SQLite melalui Drizzle ORM (`server/`), migrasi SQL di `drizzle/`.
+- **Versi mandiri (VPS)**: server HTTP sendiri + SQLite lokal + berkas lokal di `standalone/`; OCR lewat API Datalab/Chandra → Gemini → Google Vision.
 - **Ekspor**: ExcelJS (Excel) dan pdf-lib (PDF) di `server/src/ekspor.ts`.
 - **Bahasa & zona**: seluruh antarmuka Bahasa Indonesia; nominal dalam Rupiah.
 
@@ -136,6 +232,7 @@ Tidak ada file `.env` yang diperlukan: aplikasi tidak membaca environment variab
 ```
 client/            Tampilan React (src/ berisi halaman & komponen)
 server/            Aksi server, skema basis data, dan ekspor (src/)
+standalone/        Versi server mandiri untuk VPS (server, PM2, Nginx, panduan)
 drizzle/           Migrasi SQL basis data (berurutan 0001–0007)
 docs/PRD.md        Dokumen kebutuhan produk (PRD v1.9)
 docs/desain/       Mockup acuan tampilan (dashboard & website)
@@ -150,9 +247,10 @@ package.json       Dependensi & skrip build
 | Tahap 2 | Paket berbayar dinamis, pembelian via transfer bank, verifikasi manual pemilik, langganan aktif | Selesai |
 | Tahap 3 | Akun & keluarga, undangan anggota per acara, ekspor Excel/PDF/CSV, fasilitas pemilik (manajemen keluarga, pengumuman, laporan, bantuan dengan persetujuan) | Selesai |
 | Versi 2.0 | Undangan digital: template pemilik server, kode umum & personal, RSVP tanpa login, daftar tamu, penautan ke buku tamu, tingkat gratis/premium | Selesai |
+| Deploy VPS | Versi server mandiri, PM2 di port 8787, Cloudflare Zero Trust Tunnel, situs live | Selesai |
 
-Seluruh tahapan di PRD v1.9 sudah dibangun. Rincian kebutuhan dan aturan bisnis setiap tahap ada di `docs/PRD.md`.
+Seluruh tahapan di PRD v1.9 sudah dibangun dan sudah live. Rincian kebutuhan dan aturan bisnis setiap tahap ada di `docs/PRD.md`.
 
 ## Catatan
 
-Versi di repositori ini disiapkan untuk dijalankan di platform tempat aplikasi ini dikembangkan; untuk dipasang di server sendiri masih perlu penyesuaian server mandiri (server HTTP, basis data, dan penyimpanan berkas sendiri). Penyesuaian itu sedang disiapkan terpisah dari tutorial di atas.
+Panduan pemasangan di atas sudah dicoba langsung di VPS dan berhasil — situs live: https://catetamu.galaxynet.my.id. Kalau servermu berbeda (bukan aaPanel / bukan Cloudflare Tunnel), sesuaikan Langkah 5–6 dengan caramu sendiri; Langkah 0–4 dan 7 tetap sama.
