@@ -1,0 +1,10 @@
+CREATE TABLE baris_draf_scan (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  keluarga_id INTEGER NOT NULL DEFAULT 1,
+  scan_id INTEGER NOT NULL REFERENCES hasil_scan(id),
+  nama TEXT NOT NULL,
+  alamat TEXT NOT NULL,
+  nominal INTEGER,
+  yakin INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL
+);

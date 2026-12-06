@@ -1,0 +1,78 @@
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+
+  --font-serif: Georgia, "Times New Roman", Times, serif;
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-paper: var(--bg);
+  --color-lembar: var(--surface);
+  --color-tinta: var(--text);
+  --color-redup: var(--dim);
+  --color-garis: var(--border);
+  --color-zamrud: var(--accent);
+  --color-zamrud-gelap: var(--accent-strong);
+  --color-emas: var(--gold);
+  --color-bahaya: var(--danger);
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #f7f6f1;
+  --surface: #fffef9;
+  --text: #1c2420;
+  --dim: #5d6a62;
+  --border: #ddd9cb;
+  --accent: #166534;
+  --accent-strong: #14532d;
+  --gold: #b45309;
+  --danger: #b91c1c;
+  --radius: 10px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121613;
+    --surface: #1c211d;
+    --text: #eceee9;
+    --dim: #9aa79d;
+    --border: #333a34;
+    --accent: #4ade80;
+    --accent-strong: #86efac;
+    --gold: #f0a13c;
+    --danger: #f87171;
+  }
+}
+
+/* Phone tap targets: at least 32px tall. */
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+  }
+}

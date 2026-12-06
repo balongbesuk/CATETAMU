@@ -1,0 +1,20 @@
+# Dependensi & hasil build
+node_modules/
+client/dist/
+client/dist-cvm/
+server/dist/
+*.tsbuildinfo
+
+# Data aplikasi — jangan pernah masuk repo
+app.db
+app.db-*
+blobs/
+*.sqlite
+*.sqlite-*
+
+# Rahasia & lingkungan
+.env
+.env.*
+
+# Sistem & editor
+.DS_Store

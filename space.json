@@ -1,0 +1,9 @@
+{
+  "description": "CATETAMU, a party event guest-book web app in Indonesian that scans handwritten guest-book photos, lets users add guests manually with Nama, Alamat and Nominal, searches guests, matches names smartly, and shows totals across events.",
+  "entry": "client/dist/index.html",
+  "managedCronJobs": [],
+  "name": "CATETAMU",
+  "platformVersion": 31,
+  "runtime": "typescript",
+  "slug": "catetamu"
+}

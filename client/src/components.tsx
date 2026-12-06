@@ -1,0 +1,107 @@
+import type { ApiResponse } from "./api";
+import type { api } from "./api";
+import { formatRupiah, formatTanggal } from "./lib";
+
+export type Kandidat = ApiResponse<
+  typeof api,
+  "findMatches"
+>["kandidat"][number];
+
+export type RingkasanOrang = ApiResponse<
+  typeof api,
+  "getSummary"
+>["perOrang"][number];
+
+/** Daftar kandidat pencocokan nama pintar; pengguna yang memutuskan. */
+export function PilihanKandidat({
+  kandidat,
+  terpilih,
+  onPilih,
+  namaGrup,
+}: {
+  kandidat: Kandidat[];
+  terpilih: number | null;
+  onPilih: (orangId: number | null) => void;
+  namaGrup: string;
+}) {
+  if (kandidat.length === 0) return null;
+  return (
+    <fieldset className="mt-2 rounded-lg border border-emas/50 bg-[#fdf6e9] p-3 dark:bg-[#2a2113]">
+      <legend className="px-1 text-sm font-semibold text-emas">
+        Mirip dengan data yang sudah ada
+      </legend>
+      <div className="flex flex-col gap-2">
+        {kandidat.map((k) => (
+          <label
+            key={k.orangId}
+            className="flex cursor-pointer items-start gap-2 rounded-md bg-lembar p-2 text-sm"
+          >
+            <input
+              type="radio"
+              name={namaGrup}
+              className="mt-1"
+              checked={terpilih === k.orangId}
+              onChange={() => onPilih(k.orangId)}
+            />
+            <span>
+              <span className="font-semibold">{k.nama}</span> — {k.alamat}
+              <br />
+              <span className="text-redup">
+                Kemiripan {k.skor}% · total memberi {formatRupiah(k.totalNominal)}{" "}
+                di {k.jumlahAcara} acara
+                {k.riwayatTerakhir
+                  ? ` · terakhir: ${k.riwayatTerakhir.acaraNama} (${formatTanggal(k.riwayatTerakhir.tanggal)}) ${formatRupiah(k.riwayatTerakhir.nominal)}`
+                  : ""}
+              </span>
+            </span>
+          </label>
+        ))}
+        <label className="flex cursor-pointer items-start gap-2 rounded-md bg-lembar p-2 text-sm">
+          <input
+            type="radio"
+            name={namaGrup}
+            className="mt-1"
+            checked={terpilih === null}
+            onChange={() => onPilih(null)}
+          />
+          <span>Bukan orang di atas — simpan sebagai orang baru.</span>
+        </label>
+      </div>
+    </fieldset>
+  );
+}
+
+/** Rincian riwayat pemberian satu orang, per acara. */
+export function RiwayatOrang({ orang }: { orang: RingkasanOrang }) {
+  return (
+    <div>
+      <ul className="divide-y divide-garis">
+        {orang.rincian.map((r) => (
+          <li
+            key={r.catatanId}
+            className="flex items-baseline justify-between gap-3 py-2 text-sm"
+          >
+            <span>
+              <span className="font-medium">{r.acaraNama}</span>
+              <span className="text-redup"> · {formatTanggal(r.tanggal)}</span>
+            </span>
+            <span className="font-semibold whitespace-nowrap">
+              {formatRupiah(r.nominal)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-right text-base font-bold">
+        Total: <span className="text-emas">{formatRupiah(orang.totalNominal)}</span>
+      </p>
+    </div>
+  );
+}
+
+export function PesanGagal({ pesan }: { pesan: string }) {
+  return (
+    <p role="alert" className="mt-2 text-sm font-medium text-bahaya">
+      {pesan}
+    </p>
+  );
+}
