@@ -61,13 +61,13 @@ const FIELDS = actionFields<typeof Actions>();
 
 type Tab = "dashboard" | "acara" | "cari" | "rangkuman" | "akun" | "pengaturan" | "pemilik";
 
-type ItemMenuPemilik = BagianPemilik | "paket" | "kunci" | "pengaturan";
+type ItemMenuPemilik = BagianPemilik;
 
 // Menu pemilik: hanya ini yang tampil saat peramban sudah membuka mode
 // pemilik (cookie pemilik). Menu keluarga disembunyikan seluruhnya —
 // pemilik tidak memindai foto, tidak menambah tamu, dan tidak melihat
-// rangkuman keluarga. "paket", "kunci", dan "pengaturan" membuka halaman
-// Pengaturan (bagian paket / kunci API / atas halaman).
+// rangkuman keluarga. Setiap item adalah seksi sungguhan di Panel
+// Pemilik (bukan lompatan ke halaman lain).
 const MENU_PEMILIK: {
   id: ItemMenuPemilik;
   label: string;
@@ -643,9 +643,10 @@ export function App() {
   const [kodeUndangan, setKodeUndangan] = useState("");
   const [bagianPemilik, setBagianPemilik] =
     useState<BagianPemilik>("dashboard");
-  const [sorotPengaturan, setSorotPengaturan] = useState<
-    "paket" | "api-key" | null
-  >(null);
+  // Setelah berhasil masuk dari tombol "Pilih paket ini" di landing,
+  // langsung buka Pengaturan → Paket Berbayar (bukan dashboard).
+  const [bukaPengaturanSetelahMasuk, setBukaPengaturanSetelahMasuk] =
+    useState(false);
   // Pesan yang tampil di halaman Masuk tunggal bila sesi berakhir di
   // tengah jalan (galat 401 dari aksi data).
   const [pesanSesi, setPesanSesi] = useState("");
@@ -739,7 +740,7 @@ export function App() {
   // Begitu ketahuan mode pemilik, pindah dari menu keluarga (yang akan
   // gagal dimuat tanpa sesi keluarga) ke Panel Pemilik.
   useEffect(() => {
-    if (modePemilik && tab !== "pemilik" && tab !== "pengaturan") {
+    if (modePemilik && tab !== "pemilik") {
       setTab("pemilik");
       setBagianPemilik("dashboard");
       setDetail(null);
@@ -808,15 +809,6 @@ export function App() {
   }
 
   function pilihBagianPemilik(id: ItemMenuPemilik) {
-    if (id === "paket" || id === "kunci" || id === "pengaturan") {
-      setSorotPengaturan(
-        id === "paket" ? "paket" : id === "kunci" ? "api-key" : null,
-      );
-      setTab("pengaturan");
-      setDetail(null);
-      setTampilFormAcara(false);
-      return;
-    }
     setBagianPemilik(id);
     setTab("pemilik");
     setDetail(null);
@@ -825,10 +817,31 @@ export function App() {
 
   // Item menu yang sedang aktif (untuk aria-current dan sorotan).
   function menuPemilikAktif(id: ItemMenuPemilik): boolean {
-    if (id === "paket") return tab === "pengaturan" && sorotPengaturan === "paket";
-    if (id === "kunci") return tab === "pengaturan" && sorotPengaturan === "api-key";
-    if (id === "pengaturan") return tab === "pengaturan" && sorotPengaturan === null;
     return tab === "pemilik" && bagianPemilik === id;
+  }
+
+  // Tombol "Pilih paket ini" di landing: pengguna yang sudah masuk
+  // langsung dibuka Pengaturan → Paket Berbayar; pengunjung baru
+  // diarahkan ke Daftar dulu, lalu otomatis ke pembelian setelah
+  // berhasil masuk. Pemilik aplikasi diarahkan ke seksi Paket & Harga
+  // di Panel Pemilik.
+  function bukaPembelian() {
+    if (modePemilik) {
+      setBagianPemilik("paket");
+      setTab("pemilik");
+      setDetail(null);
+      setTampilan("aplikasi");
+      return;
+    }
+    if (ambilSudahMasuk()) {
+      setTab("pengaturan");
+      setDetail(null);
+      setTampilan("aplikasi");
+      return;
+    }
+    setBukaPengaturanSetelahMasuk(true);
+    setModeMasuk("daftar");
+    setTampilan("masuk");
   }
 
   if (tokenPublik !== null) {
@@ -860,6 +873,9 @@ export function App() {
           if (bukaAkunSetelahMasuk) {
             setBukaAkunSetelahMasuk(false);
             setTab("akun");
+          } else if (bukaPengaturanSetelahMasuk) {
+            setBukaPengaturanSetelahMasuk(false);
+            setTab("pengaturan");
           } else {
             setTab("dashboard");
           }
@@ -884,6 +900,7 @@ export function App() {
           setTampilan("masuk");
         }}
         onBukaDashboard={() => setTampilan("aplikasi")}
+        onBukaPembelian={bukaPembelian}
       />
     );
   }
@@ -1052,7 +1069,7 @@ export function App() {
           </div>
         </nav>
 
-        <main key={versiSesi} className="flex-1 px-4 py-5 pb-28 sm:pb-10">
+        <main key={versiSesi} className="flex-1 px-4 py-5 pb-32 sm:pb-10">
           {detail ? (
             <DetailAcara
               key={`${detail.acaraId}-${detail.bukaScan}-${detail.bukaManual}-${detail.scanId ?? ""}`}
@@ -1111,14 +1128,10 @@ export function App() {
           ) : tab === "pemilik" ? (
             <HalamanPanelPemilik
               bagian={bagianPemilik}
-              onBukaBagian={pilihBagianPemilik}
               onKeluar={keluarPemilik}
             />
           ) : (
-            <HalamanPengaturan
-              modePemilik={modePemilik}
-              sorot={sorotPengaturan}
-            />
+            <HalamanPengaturan />
           )}
           {!modePemilik && (
             <p className="mt-8 text-center lg:hidden">

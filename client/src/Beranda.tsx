@@ -58,11 +58,13 @@ export function HalamanDepan({
   onMasuk,
   onDaftar,
   onBukaDashboard,
+  onBukaPembelian,
 }: {
   sudahMasuk: boolean;
   onMasuk: () => void;
   onDaftar: () => void;
   onBukaDashboard: () => void;
+  onBukaPembelian: () => void;
 }) {
   const pengaturan = useQuery({
     queryKey: ["pengaturanDepan"],
@@ -303,7 +305,7 @@ export function HalamanDepan({
             {paket.map((p) => (
               <article
                 key={p.nama}
-                className="rounded-2xl border border-garis bg-lembar p-5 shadow-sm"
+                className="flex flex-col rounded-2xl border border-garis bg-lembar p-5 shadow-sm"
               >
                 <h3 className="text-lg font-bold">{p.nama}</h3>
                 <p className="mt-2 font-serif text-3xl font-extrabold">
@@ -313,9 +315,16 @@ export function HalamanDepan({
                   {LABEL_JENIS_PAKET[p.jenis] ?? p.jenis}
                   {p.masaHari ? ` · berlaku ${p.masaHari} hari` : ""}
                 </p>
-                <p className="mt-2 text-sm leading-relaxed text-redup">
+                <p className="mt-2 flex-1 text-sm leading-relaxed text-redup">
                   {p.keterangan}
                 </p>
+                <button
+                  type="button"
+                  onClick={onBukaPembelian}
+                  className="mt-4 w-full rounded-xl bg-zamrud-gelap px-4 py-2.5 font-semibold text-white dark:text-[#10240f]"
+                >
+                  Pilih paket ini
+                </button>
               </article>
             ))}
           </div>

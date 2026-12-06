@@ -5,13 +5,7 @@ import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
 import { SeksiBantuanPengguna } from "./Bantuan";
 import { PesanGagal } from "./components";
-import { PanelPemilikLanjutan } from "./Pemilik";
-import {
-  BarisVerifikasi,
-  ChipStatus,
-  RincianPermintaan,
-  type Permintaan,
-} from "./Verifikasi";
+import { ChipStatus, RincianPermintaan } from "./Verifikasi";
 import {
 fileKeJpegBase64,
 formatKetikNominal,
@@ -475,13 +469,13 @@ function BagianApiKey({
   );
 }
 
-export function HalamanPengaturan({
-  modePemilik = false,
-  sorot = null,
-}: {
-  modePemilik?: boolean;
-  sorot?: "paket" | "api-key" | null;
-}) {
+// ---------- Bagian pemilik sungguhan (dipakai Panel Pemilik) ----------
+//
+// Dulu ketiga menu ini hanya melompat ke halaman Pengaturan — sekarang
+// masing-masing adalah seksi sendiri di Panel Pemilik, dengan datanya
+// diambil sendiri supaya tidak bergantung pada halaman Pengaturan.
+
+export function AturPaketPemilik() {
   const queryClient = useQueryClient();
   const pengaturan = useQuery({
     queryKey: ["settings"],
@@ -491,11 +485,6 @@ export function HalamanPengaturan({
     queryKey: ["dashboard"],
     queryFn: () => api.getDashboard({}),
   });
-  const permintaanQ = useQuery({
-    queryKey: ["permintaan"],
-    queryFn: () => api.listPurchaseRequests({}),
-  });
-
   const [batasTeks, setBatasTeks] = useState("");
   const [paketEdit, setPaketEdit] = useState<Paket[]>([]);
   const [bank, setBank] = useState("");
@@ -503,19 +492,6 @@ export function HalamanPengaturan({
   const [atasNama, setAtasNama] = useState("");
   const [galatPaket, setGalatPaket] = useState("");
   const [suksesPaket, setSuksesPaket] = useState("");
-  const [paketDibeli, setPaketDibeli] = useState<Paket | null>(null);
-  const [suksesBeli, setSuksesBeli] = useState("");
-  const [galatBatal, setGalatBatal] = useState("");
-
-  // Bila dibuka dari menu pemilik (Paket / Kunci API), gulir ke bagian itu.
-  useEffect(() => {
-    if (!sorot) return;
-    const id = sorot === "paket" ? "bagian-paket" : "bagian-api-key";
-    const t = window.setTimeout(() => {
-      document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 100);
-    return () => window.clearTimeout(t);
-  }, [sorot]);
 
   useEffect(() => {
     if (pengaturan.data) {
@@ -540,36 +516,12 @@ export function HalamanPengaturan({
       ),
   });
 
-  const batalkan = useMutation({
-    mutationFn: api.cancelPurchaseRequest,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["permintaan"] });
-    },
-    onError: (e) =>
-      setGalatBatal(
-        e instanceof Error ? e.message : "Permintaan gagal dibatalkan.",
-      ),
-  });
-
-  function segarkanSetelahVerifikasi() {
-    void queryClient.invalidateQueries({ queryKey: ["permintaan"] });
-    void queryClient.invalidateQueries({ queryKey: ["settings"] });
-    void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-  }
-
-  if (pengaturan.isPending) return <p role="status">Memuat pengaturan…</p>;
+  if (pengaturan.isPending) return <p role="status">Memuat pengaturan paket…</p>;
   if (pengaturan.error || !pengaturan.data) {
-    return <PesanGagal pesan="Pengaturan belum dapat dimuat. Coba lagi." />;
+    return <PesanGagal pesan="Pengaturan paket belum dapat dimuat. Coba lagi." />;
   }
   const data = pengaturan.data;
-  const persen =
-    data.batasScanGratis > 0
-      ? Math.min(100, Math.round((data.scanTerpakai / data.batasScanGratis) * 100))
-      : 100;
   const acaraList = dash.data?.acara ?? [];
-  const permintaan = permintaanQ.data?.permintaan ?? [];
-  const antrean = permintaan.filter((p) => p.status === "menunggu");
-  const langgananAktif = data.langganan.filter((l) => l.masihAktif);
 
   function ubahPaket(idx: number, patch: Partial<Paket>) {
     setPaketEdit((prev) =>
@@ -591,6 +543,275 @@ export function HalamanPengaturan({
       rekening: { bank, nomor: nomorRek, atasNama },
     });
   }
+
+  return (
+    <div className="mt-4">
+      <h4 className="font-serif text-lg font-bold">Paket &amp; Harga</h4>
+      <p className="mt-1 text-sm text-redup">
+        Perubahan di sini langsung berlaku tanpa mengubah kode: batas
+        gratis, harga, masa berlaku, dan rekening tujuan transfer.
+      </p>
+      <label className="mt-3 block max-w-xs text-sm">
+        Batas halaman scan gratis per keluarga
+        <input
+          inputMode="numeric"
+          aria-label="Batas halaman scan gratis per keluarga"
+          value={batasTeks}
+          onChange={(e) => setBatasTeks(formatKetikNominal(e.target.value))}
+          className="mt-1 w-full rounded-md border border-garis bg-lembar px-3 py-2"
+        />
+      </label>
+      <div className="mt-4 flex flex-col gap-4">
+        {paketEdit.map((p, idx) => (
+          <div
+            key={idx}
+            className="grid gap-2 rounded-lg border border-garis bg-lembar p-3 sm:grid-cols-2"
+          >
+            <label className="block text-sm">
+              Nama paket
+              <input
+                {...FIELDS.updatePlanSettings.paket.nama}
+                aria-label={`Nama paket ${idx + 1}`}
+                value={p.nama}
+                onChange={(e) => ubahPaket(idx, { nama: e.target.value })}
+                className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
+              />
+            </label>
+            <label className="block text-sm">
+              Harga (Rp) — kosongkan bila belum diatur
+              <input
+                inputMode="numeric"
+                aria-label={`Harga paket ${p.nama}`}
+                value={p.harga === null ? "" : p.harga.toLocaleString("id-ID")}
+                onChange={(e) =>
+                  ubahPaket(idx, {
+                    harga:
+                      e.target.value.trim() === ""
+                        ? null
+                        : parseNominal(e.target.value),
+                  })
+                }
+                className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
+              />
+            </label>
+            <label className="block text-sm">
+              Masa berlaku (hari)
+              <input
+                inputMode="numeric"
+                aria-label={`Masa berlaku paket ${p.nama} dalam hari`}
+                value={p.masaHari === null ? "" : String(p.masaHari)}
+                onChange={(e) => {
+                  const n = Number.parseInt(
+                    e.target.value.replace(/[^0-9]/g, ""),
+                    10,
+                  );
+                  ubahPaket(idx, {
+                    masaHari: Number.isFinite(n) && n > 0 ? n : null,
+                  });
+                }}
+                className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
+              />
+            </label>
+            <label className="block text-sm">
+              Keterangan
+              <input
+                {...FIELDS.updatePlanSettings.paket.keterangan}
+                aria-label={`Keterangan paket ${p.nama}`}
+                value={p.keterangan}
+                onChange={(e) =>
+                  ubahPaket(idx, { keterangan: e.target.value })
+                }
+                className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
+              />
+            </label>
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 grid gap-2 sm:grid-cols-3">
+        <label className="block text-sm">
+          Bank tujuan transfer
+          <input
+            {...FIELDS.updatePlanSettings.rekening.bank}
+            aria-label="Bank tujuan transfer"
+            value={bank}
+            onChange={(e) => setBank(e.target.value)}
+            className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
+          />
+        </label>
+        <label className="block text-sm">
+          Nomor rekening
+          <input
+            {...FIELDS.updatePlanSettings.rekening.nomor}
+            aria-label="Nomor rekening tujuan transfer"
+            value={nomorRek}
+            onChange={(e) => setNomorRek(e.target.value)}
+            className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
+          />
+        </label>
+        <label className="block text-sm">
+          Atas nama
+          <input
+            {...FIELDS.updatePlanSettings.rekening.atasNama}
+            aria-label="Nama pemilik rekening tujuan transfer"
+            value={atasNama}
+            onChange={(e) => setAtasNama(e.target.value)}
+            className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
+          />
+        </label>
+      </div>
+      {galatPaket && <PesanGagal pesan={galatPaket} />}
+      {suksesPaket && (
+        <p role="status" className="mt-2 text-sm font-medium text-zamrud">
+          {suksesPaket}
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={kirimPengaturanPaket}
+        disabled={simpanPaket.isPending}
+        className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+      >
+        Simpan Pengaturan Paket
+      </button>
+
+      <FormulirBeriPaket paketList={data.paket} acaraList={acaraList} />
+    </div>
+  );
+}
+
+export function KunciApiPemilik({ judul = "Kunci API OCR Server" }: { judul?: string }) {
+  const pengaturan = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => api.getSettings({}),
+  });
+  if (pengaturan.isPending) return <p role="status">Memuat API key OCR…</p>;
+  if (pengaturan.error || !pengaturan.data) {
+    return <PesanGagal pesan="API key OCR belum dapat dimuat. Coba lagi." />;
+  }
+  return (
+    <div className="mt-4">
+      <h4 className="font-serif text-lg font-bold">{judul}</h4>
+      <p className="mt-1 text-sm text-redup">
+        Pada paket gratis, pengguna mengatur API key penyedia OCR-nya
+        sendiri; pada paket berbayar, key diaturkan oleh pemilik aplikasi
+        dan tidak perlu diisi. Key tersimpan tersamarkan dan tidak pernah
+        ditampilkan utuh kembali.
+      </p>
+      <div className="mt-3 flex flex-col gap-3">
+        {pengaturan.data.apiKeys.map((item) => (
+          <BagianApiKey key={item.penyedia} item={item} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function PengaturanServer() {
+  const pengaturan = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => api.getSettings({}),
+  });
+  if (pengaturan.isPending) return <p role="status">Memuat pengaturan server…</p>;
+  if (pengaturan.error || !pengaturan.data) {
+    return <PesanGagal pesan="Pengaturan server belum dapat dimuat. Coba lagi." />;
+  }
+  const data = pengaturan.data;
+  const persen =
+    data.batasScanGratis > 0
+      ? Math.min(100, Math.round((data.scanTerpakai / data.batasScanGratis) * 100))
+      : 100;
+  return (
+    <div className="mt-4">
+      <h4 className="font-serif text-lg font-bold">Pengaturan Server</h4>
+      <p className="mt-1 text-sm text-redup">
+        Ringkasan pengaturan layanan: batas scan gratis, rekening tujuan
+        transfer, dan pemakaian scan.
+      </p>
+      <section
+        aria-label="Pemakaian scan"
+        className="mt-3 rounded-xl border border-garis bg-lembar p-4"
+      >
+        <h5 className="font-serif text-lg font-bold">Pemakaian Scan Buku Tamu</h5>
+        <p className="mt-1 text-sm">
+          {data.scanTerpakai} dari {data.batasScanGratis.toLocaleString("id-ID")}{" "}
+          halaman gratis sudah terpakai.
+        </p>
+        <div
+          className="mt-2 h-3 w-full overflow-hidden rounded-full bg-paper"
+          role="progressbar"
+          aria-valuenow={data.scanTerpakai}
+          aria-valuemax={data.batasScanGratis}
+          aria-label="Pemakaian halaman scan gratis"
+        >
+          <div
+            className="h-full bg-zamrud"
+            style={{ width: `${persen}%` }}
+          />
+        </div>
+      </section>
+      {data.rekening.nomor ? (
+        <p className="mt-3 rounded-lg bg-paper p-3 text-sm">
+          Transfer ke: <strong>{data.rekening.bank}</strong> ·{" "}
+          <strong>{data.rekening.nomor}</strong> a.n.{" "}
+          <strong>{data.rekening.atasNama}</strong>
+        </p>
+      ) : (
+        <p className="mt-3 text-sm text-redup">
+          Rekening tujuan transfer belum diatur — atur dari bagian Paket
+          &amp; Harga.
+        </p>
+      )}
+      <p className="mt-3 text-sm text-redup">
+        Batas halaman scan gratis dan rekening diatur dari bagian Paket
+        &amp; Harga. Setelah masa berlaku paket berakhir, seluruh data
+        keluarga tetap tersimpan dan tidak terhapus.
+      </p>
+    </div>
+  );
+}
+
+export function HalamanPengaturan() {
+  const queryClient = useQueryClient();
+  const pengaturan = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => api.getSettings({}),
+  });
+  const dash = useQuery({
+    queryKey: ["dashboard"],
+    queryFn: () => api.getDashboard({}),
+  });
+  const permintaanQ = useQuery({
+    queryKey: ["permintaan"],
+    queryFn: () => api.listPurchaseRequests({}),
+  });
+
+  const [paketDibeli, setPaketDibeli] = useState<Paket | null>(null);
+  const [suksesBeli, setSuksesBeli] = useState("");
+  const [galatBatal, setGalatBatal] = useState("");
+
+  const batalkan = useMutation({
+    mutationFn: api.cancelPurchaseRequest,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["permintaan"] });
+    },
+    onError: (e) =>
+      setGalatBatal(
+        e instanceof Error ? e.message : "Permintaan gagal dibatalkan.",
+      ),
+  });
+
+  if (pengaturan.isPending) return <p role="status">Memuat pengaturan…</p>;
+  if (pengaturan.error || !pengaturan.data) {
+    return <PesanGagal pesan="Pengaturan belum dapat dimuat. Coba lagi." />;
+  }
+  const data = pengaturan.data;
+  const persen =
+    data.batasScanGratis > 0
+      ? Math.min(100, Math.round((data.scanTerpakai / data.batasScanGratis) * 100))
+      : 100;
+  const acaraList = dash.data?.acara ?? [];
+  const permintaan = permintaanQ.data?.permintaan ?? [];
+  const langgananAktif = data.langganan.filter((l) => l.masihAktif);
 
   return (
     <div>
@@ -798,194 +1019,7 @@ export function HalamanPengaturan({
         </div>
       </section>
 
-      {modePemilik && (
-      <section
-        id="bagian-paket"
-        aria-label="Pengaturan paket oleh pemilik aplikasi"
-        className="mt-8 rounded-xl border-2 border-dashed border-garis p-4"
-      >
-        <h3 className="font-serif text-xl font-bold">
-          Panel Pemilik Aplikasi — Atur Paket
-        </h3>
-        <p className="mt-1 text-sm text-redup">
-          Perubahan di sini langsung berlaku tanpa mengubah kode: batas
-          gratis, harga, masa berlaku, dan rekening tujuan transfer.
-        </p>
-        <label className="mt-3 block max-w-xs text-sm">
-          Batas halaman scan gratis per keluarga
-          <input
-            inputMode="numeric"
-            aria-label="Batas halaman scan gratis per keluarga"
-            value={batasTeks}
-            onChange={(e) => setBatasTeks(formatKetikNominal(e.target.value))}
-            className="mt-1 w-full rounded-md border border-garis bg-lembar px-3 py-2"
-          />
-        </label>
-        <div className="mt-4 flex flex-col gap-4">
-          {paketEdit.map((p, idx) => (
-            <div
-              key={idx}
-              className="grid gap-2 rounded-lg border border-garis bg-lembar p-3 sm:grid-cols-2"
-            >
-              <label className="block text-sm">
-                Nama paket
-                <input
-                  {...FIELDS.updatePlanSettings.paket.nama}
-                  aria-label={`Nama paket ${idx + 1}`}
-                  value={p.nama}
-                  onChange={(e) => ubahPaket(idx, { nama: e.target.value })}
-                  className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
-                />
-              </label>
-              <label className="block text-sm">
-                Harga (Rp) — kosongkan bila belum diatur
-                <input
-                  inputMode="numeric"
-                  aria-label={`Harga paket ${p.nama}`}
-                  value={p.harga === null ? "" : p.harga.toLocaleString("id-ID")}
-                  onChange={(e) =>
-                    ubahPaket(idx, {
-                      harga:
-                        e.target.value.trim() === ""
-                          ? null
-                          : parseNominal(e.target.value),
-                    })
-                  }
-                  className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
-                />
-              </label>
-              <label className="block text-sm">
-                Masa berlaku (hari)
-                <input
-                  inputMode="numeric"
-                  aria-label={`Masa berlaku paket ${p.nama} dalam hari`}
-                  value={p.masaHari === null ? "" : String(p.masaHari)}
-                  onChange={(e) => {
-                    const n = Number.parseInt(
-                      e.target.value.replace(/[^0-9]/g, ""),
-                      10,
-                    );
-                    ubahPaket(idx, {
-                      masaHari: Number.isFinite(n) && n > 0 ? n : null,
-                    });
-                  }}
-                  className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
-                />
-              </label>
-              <label className="block text-sm">
-                Keterangan
-                <input
-                  {...FIELDS.updatePlanSettings.paket.keterangan}
-                  aria-label={`Keterangan paket ${p.nama}`}
-                  value={p.keterangan}
-                  onChange={(e) =>
-                    ubahPaket(idx, { keterangan: e.target.value })
-                  }
-                  className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
-                />
-              </label>
-            </div>
-          ))}
-        </div>
-        <div className="mt-4 grid gap-2 sm:grid-cols-3">
-          <label className="block text-sm">
-            Bank tujuan transfer
-            <input
-              {...FIELDS.updatePlanSettings.rekening.bank}
-              aria-label="Bank tujuan transfer"
-              value={bank}
-              onChange={(e) => setBank(e.target.value)}
-              className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
-            />
-          </label>
-          <label className="block text-sm">
-            Nomor rekening
-            <input
-              {...FIELDS.updatePlanSettings.rekening.nomor}
-              aria-label="Nomor rekening tujuan transfer"
-              value={nomorRek}
-              onChange={(e) => setNomorRek(e.target.value)}
-              className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
-            />
-          </label>
-          <label className="block text-sm">
-            Atas nama
-            <input
-              {...FIELDS.updatePlanSettings.rekening.atasNama}
-              aria-label="Nama pemilik rekening tujuan transfer"
-              value={atasNama}
-              onChange={(e) => setAtasNama(e.target.value)}
-              className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
-            />
-          </label>
-        </div>
-        {galatPaket && <PesanGagal pesan={galatPaket} />}
-        {suksesPaket && (
-          <p role="status" className="mt-2 text-sm font-medium text-zamrud">
-            {suksesPaket}
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={kirimPengaturanPaket}
-          disabled={simpanPaket.isPending}
-          className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
-        >
-          Simpan Pengaturan Paket
-        </button>
-
-        <div className="mt-6 border-t border-garis pt-4">
-          <h4 className="font-serif text-lg font-bold">
-            Verifikasi Pembayaran
-          </h4>
-          <p className="mt-1 text-sm text-redup">
-            Periksa bukti transfer dan mutasi rekeningmu, lalu setujui
-            untuk mengaktifkan paket pengaju, atau tolak dengan alasan.
-          </p>
-          {permintaanQ.isPending && (
-            <p role="status" className="mt-2 text-sm">
-              Memuat antrean…
-            </p>
-          )}
-          {permintaanQ.error && (
-            <PesanGagal pesan="Antrean verifikasi belum dapat dimuat. Coba lagi." />
-          )}
-          {permintaanQ.data && antrean.length === 0 && (
-            <p className="mt-2 text-sm text-redup">
-              Tidak ada permintaan yang menunggu verifikasi.
-            </p>
-          )}
-          <div className="mt-3 flex flex-col gap-3">
-            {antrean.map((item) => (
-              <BarisVerifikasi
-                key={item.id}
-                item={item}
-                onSelesai={segarkanSetelahVerifikasi}
-              />
-            ))}
-          </div>
-        </div>
-
-        <FormulirBeriPaket paketList={data.paket} acaraList={acaraList} />
-
-        <PanelPemilikLanjutan paketNamaList={data.paket.map((p) => p.nama)} />
-      </section>
-      )}
-
-      <section id="bagian-api-key" aria-label="API key OCR" className="mt-8">
-        <h3 className="font-serif text-xl font-bold">API Key OCR</h3>
-        <p className="mt-1 text-sm text-redup">
-          Pada paket gratis, pengguna mengatur API key penyedia OCR-nya
-          sendiri; pada paket berbayar, key diaturkan oleh pemilik aplikasi
-          dan tidak perlu diisi. Key tersimpan tersamarkan dan tidak pernah
-          ditampilkan utuh kembali.
-        </p>
-        <div className="mt-3 flex flex-col gap-3">
-          {data.apiKeys.map((item) => (
-            <BagianApiKey key={item.penyedia} item={item} />
-          ))}
-        </div>
-      </section>
+      <KunciApiPemilik judul="API Key OCR" />
 
       <SeksiBantuanPengguna />
     </div>

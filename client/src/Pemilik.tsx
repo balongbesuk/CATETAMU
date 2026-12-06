@@ -4,6 +4,11 @@ import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
 import { DaftarTiket } from "./Bantuan";
+import {
+  AturPaketPemilik,
+  KunciApiPemilik,
+  PengaturanServer,
+} from "./Pengaturan";
 import { TemplateUndanganPemilik } from "./Undangan";
 import { PesanGagal } from "./components";
 import {
@@ -784,47 +789,6 @@ function AntreanVerifikasiPembayaran() {
   );
 }
 
-// ---------- Panel gabungan 5.16 ----------
-
-export function PanelPemilikLanjutan({
-  paketNamaList,
-}: {
-  paketNamaList: string[];
-}) {
-  const keluargaQ = useQuery({
-    queryKey: ["keluargaPemilik"],
-    queryFn: () => api.listFamilies({}),
-  });
-  const keluargaList =
-    keluargaQ.data?.keluarga.map((k) => ({ id: k.id, nama: k.nama })) ?? [];
-  return (
-    <div>
-      <DashboardPemilik />
-      <AntreanVerifikasiPembayaran />
-      <KelolaKeluarga />
-      <BatalkanPaket />
-      <PengumumanPemilik
-        paketNamaList={paketNamaList}
-        keluargaList={keluargaList}
-      />
-      <TemplateUndanganPemilik />
-      <LaporanPemilik />
-      <div className="mt-6 border-t border-garis pt-4">
-        <h4 className="font-serif text-lg font-bold">Antrean Bantuan / Dukungan</h4>
-        <p className="mt-1 text-sm text-redup">
-          Balas tiket, ubah statusnya, dan — hanya bila benar-benar
-          diperlukan — minta persetujuan pemilik akun untuk melihat data
-          keluarganya. Tanpa persetujuan, bantuan diberikan dari keterangan
-          pengguna dan metadata layanan saja.
-        </p>
-        <div className="mt-3">
-          <DaftarTiket untukPemilik={true} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ---------- Halaman Panel Pemilik (mode pemilik) ----------
 //
 // Saat peramban sudah membuka mode pemilik, yang tampil HANYA menu
@@ -836,36 +800,19 @@ export type BagianPemilik =
   | "dashboard"
   | "permohonan"
   | "pelanggan"
+  | "paket"
+  | "kunci"
   | "template"
   | "pengumuman"
   | "laporan"
-  | "bantuan";
-
-export const BAGIAN_PEMILIK: {
-  id: BagianPemilik | "paket" | "kunci" | "pengaturan";
-  label: string;
-}[] = [
-  { id: "dashboard", label: "Dashboard Pemilik" },
-  { id: "permohonan", label: "Permohonan Langganan" },
-  { id: "pelanggan", label: "Kelola Pelanggan" },
-  { id: "paket", label: "Paket & Harga" },
-  { id: "kunci", label: "Kunci API OCR Server" },
-  { id: "template", label: "Template Undangan" },
-  { id: "pengumuman", label: "Pengumuman" },
-  { id: "laporan", label: "Laporan Pemilik" },
-  { id: "bantuan", label: "Bantuan / Dukungan" },
-  { id: "pengaturan", label: "Pengaturan Server" },
-];
+  | "bantuan"
+  | "pengaturan";
 
 export function HalamanPanelPemilik({
   bagian,
-  onBukaBagian,
   onKeluar,
 }: {
   bagian: BagianPemilik;
-  onBukaBagian: (
-    id: BagianPemilik | "paket" | "kunci" | "pengaturan",
-  ) => void;
   onKeluar: () => void;
 }) {
   const pengaturanQ = useQuery({
@@ -898,26 +845,10 @@ export function HalamanPanelPemilik({
           Keluar
         </button>
       </div>
-      <nav
-        aria-label="Menu pemilik"
-        className="mt-4 flex gap-2 overflow-x-auto pb-1"
-      >
-        {BAGIAN_PEMILIK.map((b) => (
-          <button
-            key={b.id}
-            type="button"
-            aria-current={bagian === b.id ? "page" : undefined}
-            onClick={() => onBukaBagian(b.id)}
-            className={`shrink-0 rounded-full border px-3 py-2 text-sm font-semibold whitespace-nowrap ${
-              bagian === b.id
-                ? "border-zamrud-gelap bg-zamrud-gelap text-white dark:text-[#10240f]"
-                : "border-garis bg-lembar text-tinta"
-            }`}
-          >
-            {b.label}
-          </button>
-        ))}
-      </nav>
+      {/* Satu lapis navigasi saja: sidebar (desktop) / nav atas (tablet) /
+          nav bawah (ponsel) di App sudah cukup — nav pil di dalam panel
+          ini dihapus supaya pemilik tidak melihat menu yang sama tiga
+          kali. Halaman cukup menampilkan judul bagiannya. */}
       <div className="mt-2">
         {bagian === "dashboard" && <DashboardPemilik />}
         {bagian === "permohonan" && <AntreanVerifikasiPembayaran />}
@@ -927,6 +858,8 @@ export function HalamanPanelPemilik({
             <BatalkanPaket />
           </>
         )}
+        {bagian === "paket" && <AturPaketPemilik />}
+        {bagian === "kunci" && <KunciApiPemilik />}
         {bagian === "template" && <TemplateUndanganPemilik />}
         {bagian === "pengumuman" && (
           <div className="mt-4">
@@ -937,6 +870,7 @@ export function HalamanPanelPemilik({
           </div>
         )}
         {bagian === "laporan" && <LaporanPemilik />}
+        {bagian === "pengaturan" && <PengaturanServer />}
         {bagian === "bantuan" && (
           <div className="mt-6 border-t border-garis pt-4">
             <h4 className="font-serif text-lg font-bold">

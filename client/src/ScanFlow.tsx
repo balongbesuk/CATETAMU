@@ -4,6 +4,7 @@ import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
 import { PesanGagal, PilihanKandidat, type Kandidat } from "./components";
+import { TriangleAlert } from "lucide-react";
 import {
 fileKeJpegBase64,
 formatKetikNominal,
@@ -678,6 +679,33 @@ export function ScanFlow({
               dengan tombol di bawah, atau buang draf ini.
             </p>
           )}
+          {/* Ringkasan baris kurang yakin: bukan hanya warna — ikon +
+              angka, supaya tetap terbaca tanpa mengandalkan warna emas. */}
+          {baris.length > 0 &&
+            baris.filter((b) => !b.yakin).length > 0 && (
+              <div
+                role="status"
+                className="mt-4 flex items-start gap-2 rounded-lg border border-emas bg-[#fdf6e9] p-3 dark:bg-[#2a2113]"
+              >
+                <TriangleAlert
+                  className="mt-0.5 h-5 w-5 shrink-0 text-emas"
+                  aria-hidden
+                />
+                <p className="text-sm leading-relaxed">
+                  <strong>
+                    {baris.filter((b) => !b.yakin).length} dari{" "}
+                    {baris.length} baris perlu diperiksa
+                  </strong>{" "}
+                  — hasil bacaannya kurang yakin. Periksa nama, alamat, dan
+                  nominal pada baris bertanda{" "}
+                  <TriangleAlert
+                    className="inline h-4 w-4 text-emas"
+                    aria-hidden
+                  />{" "}
+                  di bawah sebelum menyimpan.
+                </p>
+              </div>
+            )}
           <div className="mt-4 flex flex-col gap-4">
             {baris.map((b, idx) => (
               <div
@@ -691,6 +719,10 @@ export function ScanFlow({
                     Baris {idx + 1}
                     {!b.yakin && (
                       <span className="ml-2 font-normal text-emas">
+                        <TriangleAlert
+                          className="mr-1 inline h-4 w-4"
+                          aria-hidden
+                        />
                         Bacaan kurang yakin — periksa baik-baik
                       </span>
                     )}
