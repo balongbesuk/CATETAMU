@@ -400,6 +400,10 @@ export const undanganDigital = sqliteTable("undangan_digital", {
   // SHA-256 hex dari token tautan umum undangan ini.
   tokenHash: text("token_hash").notNull().default(""),
   versiToken: integer("versi_token").notNull().default(1),
+  // Awalan token yang mengikuti judul acara saat token dibuat
+  // (mis. "KHITAN-VIRZA"); dibekukan di sini supaya tautan yang sudah
+  // beredar tidak berubah bila judul acara diubah belakangan.
+  awalanToken: text("awalan_token"),
   aktif: integer("aktif", { mode: "boolean" }).notNull().default(true),
   // Nama pengundang / yang berhajat sebagaimana tampil di undangan.
   pengundang: text("pengundang").notNull(),
@@ -443,6 +447,9 @@ export const tamuUndangan = sqliteTable("tamu_undangan", {
   // SHA-256 hex dari token tautan personal tamu ini.
   tokenHash: text("token_hash").notNull().default(""),
   versiToken: integer("versi_token").notNull().default(1),
+  // Awalan token yang mengikuti judul acara saat token dibuat
+  // (lihat undanganDigital.awalanToken).
+  awalanToken: text("awalan_token"),
   rsvpStatus: text("rsvp_status", {
     enum: ["belum", "hadir", "tidak_hadir", "belum_pasti"],
   })

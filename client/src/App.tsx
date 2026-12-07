@@ -841,14 +841,15 @@ export function App() {
     // Tautan undangan digital langsung: /u/<KODE> (tautan yang
     // dibagikan ke tamu). Server mandiri mengembalikan index.html
     // untuk path apa pun, jadi rute ini sampai ke SPA apa adanya.
+    // Kode boleh mengandung strip (mis. "KHITAN-VIRZA-7X2K").
     const cocokJalur =
-      window.location.pathname.match(/^\/u\/([A-Za-z0-9]+)\/?$/);
+      window.location.pathname.match(/^\/u\/([A-Za-z0-9-]+)\/?$/);
     if (cocokJalur?.[1]) {
       setTokenPublik(cocokJalur[1].toUpperCase());
       return;
     }
     // Tautan lama #u=KODE tetap didukung.
-    const cocokPublik = window.location.hash.match(/#u=([A-Za-z0-9]*)/);
+    const cocokPublik = window.location.hash.match(/#u=([A-Za-z0-9-]*)/);
     if (cocokPublik) {
       setTokenPublik((cocokPublik[1] ?? "").toUpperCase());
       return;

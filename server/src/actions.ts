@@ -1047,12 +1047,57 @@ const ABJAD_TOKEN_UNDANGAN = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 /** Panjang token tautan undangan yang baru: pendek dan mudah dibaca. */
 const PANJANG_TOKEN_UNDANGAN = 8;
 
+/** Panjang akhiran acak pada token yang mengikuti judul acara. */
+const PANJANG_AKHIRAN_TOKEN_JUDUL = 4;
+
+/**
+ * Kata judul yang dilewati saat membentuk awalan token — kata umum
+ * yang tidak membedakan satu acara dari acara lain.
+ */
+const KATA_UMUM_JUDUL = new Set([
+  "TASYAKURAN",
+  "SYUKURAN",
+  "ACARA",
+  "MUHAMMAD",
+  "MOHAMMAD",
+]);
+
+/**
+ * Awalan token dari judul acara: hingga 2 kata bermakna pertama,
+ * huruf besar, dipisah strip, maksimal 20 karakter. "Tasyakuran
+ * Khitan Muhammad Virza Farzani" → "KHITAN-VIRZA". Kosong bila judul
+ * tidak punya kata yang bisa dipakai — pemanggil memakai token acak.
+ */
+function slugJudulAcara(judul: string): string {
+  const kata = judul
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "-")
+    .split("-")
+    .filter(Boolean)
+    .filter((k) => !KATA_UMUM_JUDUL.has(k))
+    .slice(0, 2);
+  let awalan = "";
+  for (const k of kata) {
+    const gabung = awalan ? `${awalan}-${k}` : k;
+    if (gabung.length <= 20) {
+      awalan = gabung;
+      continue;
+    }
+    if (!awalan) awalan = k.slice(0, 20);
+    break;
+  }
+  return awalan;
+}
+
 /** Menurunkan token utuh satu tautan undangan dari id + versinya. */
 async function turunkanTokenUndangan(
   db: Db,
   jenis: "u" | "t",
   id: number,
   versi: number,
+  awalan: string | null = null,
   panjang: number = PANJANG_TOKEN_UNDANGAN,
 ): Promise<string> {
   const kunci = await kunciUndangan(db);
@@ -1062,7 +1107,9 @@ async function turunkanTokenUndangan(
     const byte = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
     token += ABJAD_TOKEN_UNDANGAN[byte % ABJAD_TOKEN_UNDANGAN.length] ?? "A";
   }
-  return token;
+  // Dengan awalan judul, hanya 4 karakter acak yang dipakai sebagai
+  // akhiran (mis. "KHITAN-VIRZA-7X2K"); tanpa awalan, token acak utuh.
+  return awalan ? `${awalan}-${token.slice(0, PANJANG_AKHIRAN_TOKEN_JUDUL)}` : token;
 }
 
 /** Hash token sebagaimana tersimpan di basis data (untuk pencarian). */
@@ -1072,10 +1119,11 @@ async function hashTokenUndangan(tokenMasukan: string): Promise<string> {
 }
 
 /**
- * Token untuk ditampilkan/disalin pemilik: undangan lama (hash tersimpan
- * dari token 24 karakter) tetap menampilkan token 24 karakter lamanya;
- * undangan baru menampilkan token 8 karakter. Tanpa ini, token lama
- * yang ditampilkan akan terpotong dan tautannya mati.
+ * Token untuk ditampilkan/disalin pemilik: undangan baru menampilkan
+ * token mengikuti judul acara (awalan yang dibekukan saat token
+ * dibuat); undangan lama tanpa awalan menampilkan token 8 karakter,
+ * dan yang lebih lama lagi token 24 karakter lamanya. Tanpa rantai
+ * ini, token lama yang ditampilkan akan terpotong dan tautannya mati.
  */
 async function tokenUndanganTampil(
   db: Db,
@@ -1083,27 +1131,37 @@ async function tokenUndanganTampil(
   id: number,
   versi: number,
   hashTersimpan: string,
+  awalan: string | null,
 ): Promise<string> {
+  if (awalan) {
+    const berjudul = await turunkanTokenUndangan(db, jenis, id, versi, awalan);
+    if ((await hashTokenUndangan(berjudul)) === hashTersimpan) {
+      return berjudul;
+    }
+  }
   const baru = await turunkanTokenUndangan(db, jenis, id, versi);
   if ((await hashTokenUndangan(baru)) === hashTersimpan) return baru;
-  return turunkanTokenUndangan(db, jenis, id, versi, 24);
+  return turunkanTokenUndangan(db, jenis, id, versi, null, 24);
 }
 
 /**
  * Turunkan token undangan baru yang hash-nya belum dipakai baris lain;
- * bila bentrok (sangat jarang di ruang 31^8), naikkan versi sampai
- * unik. Dipakai saat membuat undangan/tamu baru dan saat membuat ulang
- * tautan — bukan saat menampilkan.
+ * bila bentrok (sangat jarang), naikkan versi sampai unik. Dipakai
+ * saat membuat undangan/tamu baru dan saat membuat ulang tautan —
+ * bukan saat menampilkan. Awalan mengikuti judul acara saat ini dan
+ * wajib disimpan pemanggil ke awalan_token supaya tautan tidak
+ * berubah bila judul acara diubah belakangan.
  */
 async function tokenUndanganBaru(
   db: Db,
   jenis: "u" | "t",
   id: number,
   versiAwal: number,
+  awalan: string | null = null,
 ): Promise<{ token: string; versi: number }> {
   let versi = versiAwal;
   for (;;) {
-    const token = await turunkanTokenUndangan(db, jenis, id, versi);
+    const token = await turunkanTokenUndangan(db, jenis, id, versi, awalan);
     const hash = await hashTokenUndangan(token);
     const [diUndangan, diTamu] = await Promise.all([
       db
@@ -1237,7 +1295,14 @@ async function daftarTamuUndanganLengkap(
       nama: t.nama,
       alamat: t.alamat,
       orangId: t.orangId,
-      token: await tokenUndanganTampil(db, "t", t.id, t.versiToken, t.tokenHash),
+      token: await tokenUndanganTampil(
+        db,
+        "t",
+        t.id,
+        t.versiToken,
+        t.tokenHash,
+        t.awalanToken,
+      ),
       rsvpStatus: t.rsvpStatus,
       rsvpJumlah: t.rsvpJumlah,
       rsvpPesan: t.rsvpPesan,
@@ -5374,6 +5439,7 @@ export const Actions = {
             undangan.id,
             undangan.versiToken,
             undangan.tokenHash,
+            undangan.awalanToken,
           ),
           dibuatPada: undangan.createdAt.toISOString(),
         },
@@ -5477,6 +5543,7 @@ export const Actions = {
           id,
           versi,
           existing.tokenHash,
+          existing.awalanToken,
         );
       } else {
         const baru = await db
@@ -5492,13 +5559,15 @@ export const Actions = {
         if (!row) throw new Error("Undangan gagal disimpan.");
         id = row.id;
         versi = 1;
-        const dibuat = await tokenUndanganBaru(db, "u", id, versi);
+        const awalan = slugJudulAcara(ac.nama);
+        const dibuat = await tokenUndanganBaru(db, "u", id, versi, awalan);
         versi = dibuat.versi;
         await db
           .update(schema.undanganDigital)
           .set({
             tokenHash: await hashTokenUndangan(dibuat.token),
             versiToken: versi,
+            awalanToken: awalan || null,
           })
           .where(eq(schema.undanganDigital.id, id));
         tokenHasil = dibuat.token;
@@ -5557,11 +5626,13 @@ export const Actions = {
       );
       const undangan = await ambilUndanganAcara(db, ac.id);
       if (!undangan) throw new Error("Undangan digital belum dibuat.");
+      const awalan = slugJudulAcara(ac.nama);
       const dibuat = await tokenUndanganBaru(
         db,
         "u",
         undangan.id,
         undangan.versiToken + 1,
+        awalan,
       );
       const versiBaru = dibuat.versi;
       const token = dibuat.token;
@@ -5570,6 +5641,7 @@ export const Actions = {
         .set({
           versiToken: versiBaru,
           tokenHash: await hashTokenUndangan(token),
+          awalanToken: awalan || null,
           updatedAt: new Date(),
         })
         .where(eq(schema.undanganDigital.id, undangan.id));
@@ -5708,13 +5780,15 @@ export const Actions = {
         .returning({ id: schema.tamuUndangan.id });
       const row = baru[0];
       if (!row) throw new Error("Tamu gagal ditambahkan.");
-      const dibuat = await tokenUndanganBaru(db, "t", row.id, 1);
+      const awalan = slugJudulAcara(ac.nama);
+      const dibuat = await tokenUndanganBaru(db, "t", row.id, 1, awalan);
       const token = dibuat.token;
       await db
         .update(schema.tamuUndangan)
         .set({
           tokenHash: await hashTokenUndangan(token),
           versiToken: dibuat.versi,
+          awalanToken: awalan || null,
         })
         .where(eq(schema.tamuUndangan.id, row.id));
       ctx.invalidateQueries();
@@ -5770,6 +5844,7 @@ export const Actions = {
       let ditambahkan = 0;
       let dilewatiSudahAda = 0;
       let dilewatiKuota = 0;
+      const awalan = slugJudulAcara(ac.nama);
       for (const orangId of [...new Set(args.orangIds)]) {
         const o = orangById.get(orangId);
         if (!o || sudah.has(orangId)) {
@@ -5793,13 +5868,14 @@ export const Actions = {
           .returning({ id: schema.tamuUndangan.id });
         const row = baru[0];
         if (!row) continue;
-        const dibuat = await tokenUndanganBaru(db, "t", row.id, 1);
+        const dibuat = await tokenUndanganBaru(db, "t", row.id, 1, awalan);
         const token = dibuat.token;
         await db
           .update(schema.tamuUndangan)
           .set({
             tokenHash: await hashTokenUndangan(token),
             versiToken: dibuat.versi,
+            awalanToken: awalan || null,
           })
           .where(eq(schema.tamuUndangan.id, row.id));
         sudah.add(orangId);
@@ -5906,17 +5982,19 @@ export const Actions = {
         .where(eq(schema.tamuUndangan.id, args.tamuId));
       const tamu = rows[0];
       if (!tamu) throw new Error("Tamu undangan tidak ditemukan.");
-      await konteksPemilikUndangan(
+      const { ac } = await konteksPemilikUndangan(
         db,
         args.tokenSesi,
         args.keluargaAktifId,
         tamu.acaraId,
       );
+      const awalan = slugJudulAcara(ac.nama);
       const dibuat = await tokenUndanganBaru(
         db,
         "t",
         tamu.id,
         tamu.versiToken + 1,
+        awalan,
       );
       const versiBaru = dibuat.versi;
       const token = dibuat.token;
@@ -5925,6 +6003,7 @@ export const Actions = {
         .set({
           versiToken: versiBaru,
           tokenHash: await hashTokenUndangan(token),
+          awalanToken: awalan || null,
         })
         .where(eq(schema.tamuUndangan.id, tamu.id));
       ctx.invalidateQueries();
@@ -6155,13 +6234,19 @@ export const Actions = {
         .returning({ id: schema.tamuUndangan.id });
       const row = baru[0];
       if (!row) throw new Error("RSVP gagal disimpan. Coba lagi.");
-      const dibuat = await tokenUndanganBaru(db, "t", row.id, 1);
+      const acaraRows = await db
+        .select()
+        .from(schema.acara)
+        .where(eq(schema.acara.id, undangan.acaraId));
+      const awalan = slugJudulAcara(acaraRows[0]?.nama ?? "");
+      const dibuat = await tokenUndanganBaru(db, "t", row.id, 1, awalan);
       const token = dibuat.token;
       await db
         .update(schema.tamuUndangan)
         .set({
           tokenHash: await hashTokenUndangan(token),
           versiToken: dibuat.versi,
+          awalanToken: awalan || null,
         })
         .where(eq(schema.tamuUndangan.id, row.id));
       ctx.invalidateQueries();
