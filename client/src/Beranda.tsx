@@ -244,6 +244,7 @@ export function HalamanDepan({
                     </span>
                   </li>
                 ))}
+                <li className="text-sm text-redup">dan 10 tamu lainnya</li>
               </ul>
               <div className="mt-4 rounded-xl bg-zamrud-lembut p-3 text-sm">
                 <p className="font-bold">Total Terdeteksi:</p>
@@ -289,10 +290,10 @@ export function HalamanDepan({
             Datamu tetap tersimpan walau masa paket berakhir.
           </p>
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <article className="rounded-2xl border-2 border-zamrud-gelap bg-lembar p-5 shadow-sm">
+            <article className="flex flex-col rounded-2xl border-2 border-zamrud-gelap bg-lembar p-5 shadow-sm">
               <h3 className="text-lg font-bold">Gratis</h3>
               <p className="mt-2 font-serif text-3xl font-extrabold">Rp0</p>
-              <p className="mt-2 text-sm leading-relaxed text-redup">
+              <p className="mt-2 flex-1 text-sm leading-relaxed text-redup">
                 {batas.toLocaleString("id-ID")} halaman pindai pertama, tambah
                 manual, cari tamu, rangkuman, dan ekspor — tanpa batas waktu.
               </p>
@@ -310,9 +311,15 @@ export function HalamanDepan({
                 className="flex flex-col rounded-2xl border border-garis bg-lembar p-5 shadow-sm"
               >
                 <h3 className="text-lg font-bold">{p.nama}</h3>
-                <p className="mt-2 font-serif text-3xl font-extrabold">
-                  {p.harga !== null ? formatRupiah(p.harga) : "Harga menyusul"}
-                </p>
+                {p.harga !== null ? (
+                  <p className="mt-2 font-serif text-3xl font-extrabold">
+                    {formatRupiah(p.harga)}
+                  </p>
+                ) : (
+                  <p className="mt-2 text-base font-semibold text-redup">
+                    Harga menyusul — hubungi pemilik
+                  </p>
+                )}
                 <p className="mt-1 text-sm font-medium text-zamrud">
                   {LABEL_JENIS_PAKET[p.jenis] ?? p.jenis}
                   {p.masaHari ? ` · berlaku ${p.masaHari} hari` : ""}
