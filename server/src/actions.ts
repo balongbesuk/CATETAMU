@@ -1342,6 +1342,19 @@ interface PenggunaRow {
   keluargaId: number;
 }
 
+// Pertahanan berlapis untuk aksi pemilik: gerbang di standalone/server.ts
+// sudah memeriksa cookie pemilik, tapi tiap handler pemilik juga
+// memeriksa penanda `pemilik` yang dipasang server per-permintaan.
+// Di prototipe Muse penanda itu tidak ada — gerbang ada di luar aksi —
+// jadi tanpa penanda, fungsi ini tidak menolak apa pun.
+function wajibPemilik(ctx: Ctx): void {
+  const penanda = (ctx as unknown as { pemilik?: unknown }).pemilik;
+  if (penanda === undefined) return;
+  if (penanda !== true) {
+    throw new Error("Aksi ini khusus pemilik aplikasi.");
+  }
+}
+
 /**
  * Konteks akses satu permintaan. `perangkat` = tanpa login: pemilik
  * perangkat atas keluarga bawaan (perilaku Tahap 1–2, akses penuh ke
@@ -1359,19 +1372,86 @@ interface Konteks {
   kunciPengguna: string;
 }
 
+function heks(b: Uint8Array): string {
+  return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+function dariHeks(s: string): Uint8Array {
+  const hasil = new Uint8Array(s.length / 2);
+  for (let i = 0; i < hasil.length; i++)
+    hasil[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16);
+  return hasil;
+}
+
+// Hash lama (SHA-256 sekali jalan, format "salt:hash") — hanya dipakai
+// untuk memverifikasi akun lama sekali, lalu di-upgrade saat login.
 async function hashKataSandi(kataSandi: string, salt: string): Promise<string> {
   const data = new TextEncoder().encode(`${salt}:${kataSandi}`);
   const digest = await crypto.subtle.digest("SHA-256", data);
-  return [...new Uint8Array(digest)]
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+  return heks(new Uint8Array(digest));
 }
 
+// Hash baru: PBKDF2-SHA-256, 600.000 iterasi, salt 16 byte acak.
+// Format tersimpan: "pbkdf2:<salt heks>:<hash heks>".
+const ITERASI_PBKDF2 = 600_000;
+
+async function hashKataSandiBaru(kataSandi: string): Promise<string> {
+  const garam = new Uint8Array(16);
+  crypto.getRandomValues(garam);
+  const kunci = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(kataSandi),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const turunan = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: garam.buffer as ArrayBuffer, iterations: ITERASI_PBKDF2, hash: "SHA-256" },
+    kunci,
+    256,
+  );
+  return `pbkdf2:${heks(garam)}:${heks(new Uint8Array(turunan))}`;
+}
+
+async function verifikasiKataSandi(
+  kataSandi: string,
+  tersimpan: string,
+): Promise<boolean> {
+  if (tersimpan.startsWith("pbkdf2:")) {
+    const [, garamHeks = "", hashTersimpan = ""] = tersimpan.split(":");
+    const garam = dariHeks(garamHeks);
+    const kunci = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(kataSandi),
+      "PBKDF2",
+      false,
+      ["deriveBits"],
+    );
+    const turunan = await crypto.subtle.deriveBits(
+      { name: "PBKDF2", salt: garam.buffer as ArrayBuffer, iterations: ITERASI_PBKDF2, hash: "SHA-256" },
+      kunci,
+      256,
+    );
+    const a = heks(new Uint8Array(turunan));
+    if (a.length !== hashTersimpan.length) return false;
+    let beda = 0;
+    for (let i = 0; i < a.length; i++) beda |= a.charCodeAt(i) ^ hashTersimpan.charCodeAt(i);
+    return beda === 0;
+  }
+  const [salt = "", hashTersimpan = ""] = tersimpan.split(":");
+  return (await hashKataSandi(kataSandi, salt)) === hashTersimpan;
+}
+
+// Token acak memakai CSPRNG (crypto.getRandomValues), bukan
+// Math.random() — token sesi, salt, dan token undangan tidak boleh
+// bisa diprediksi dari output yang teramati.
 function tokenAcak(panjang: number): string {
   const abjad = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const acak = new Uint8Array(panjang);
+  crypto.getRandomValues(acak);
   let hasil = "";
   for (let i = 0; i < panjang; i++) {
-    hasil += abjad[Math.floor(Math.random() * abjad.length)] ?? "A";
+    hasil += abjad[acak[i] % abjad.length] ?? "A";
   }
   return hasil;
 }
@@ -2551,9 +2631,7 @@ export const Actions = {
         }
       }
 
-      const blobKey = `scan/${Date.now()}-${Math.random()
-        .toString(36)
-        .slice(2, 10)}`;
+      const blobKey = `scan/${Date.now()}-${tokenAcak(8)}`;
       const bytes = Buffer.from(args.dataBase64, "base64");
       await ctx.blobs.put(blobKey, bytes, { contentType: args.mimeType });
 
@@ -2698,7 +2776,7 @@ export const Actions = {
 
   reextractDraft: defineAction({
     description:
-      "Membaca ulang foto tersimpan dari sebuah draf scan lama yang baris-barisnya belum sempat tersimpan di server, lalu menyimpan hasilnya sebagai baris draf. Tidak memakai kuota halaman scan baru.",
+      "Membaca ulang foto tersimpan dari sebuah draf scan lama yang baris-barisnya belum sempat tersimpan di server, lalu menyimpan hasilnya sebagai baris draf. Pembacaan ulang memakai kuota halaman scan yang sama seperti pindai baru.",
     request: z.object({
       scanId: z.number().int().positive(),
       dataBase64: z.string().min(1).max(20_000_000),
@@ -2719,6 +2797,24 @@ export const Actions = {
       const ac = acaraRows[0];
       if (!ac) throw new Error("Draf scan tidak ditemukan.");
       const konteks = await konteksUntukAcara(db, args.tokenSesi, ac);
+      // Baca ulang memakai OCR berbayar seperti scan baru — kuota yang
+      // sama berlaku (sebelumnya tidak diperiksa sama sekali).
+      const [terpakaiUlang, batasUlang] = await Promise.all([
+        scanTerpakai(db, scan.keluargaId),
+        batasScanGratis(db),
+      ]);
+      if (terpakaiUlang >= batasUlang) {
+        const berlakuUlang = await paketBerlakuUntukAcara(
+          db,
+          scan.acaraId,
+          scan.keluargaId,
+        );
+        if (!berlakuUlang) {
+          throw new Error(
+            `Batas halaman scan gratis (${batasUlang} halaman) sudah tercapai dan belum ada paket berbayar yang aktif untuk acara ini. Beli paket di menu Pengaturan → Paket Berbayar — bayar via transfer bank, lalu paket diaktifkan setelah pemilik aplikasi memverifikasi — atau lanjutkan dengan Tambah Manual.`,
+          );
+        }
+      }
       let barisBersih: BarisEkstrak[];
       try {
         barisBersih = await ekstrakBarisFoto(
@@ -3176,6 +3272,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       await simpanPengaturan(
         db,
@@ -3198,6 +3295,7 @@ export const Actions = {
     }),
     response: z.object({ samaran: z.string() }),
     async handler(ctx, args) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       await db
         .insert(schema.kredensialOcr)
@@ -3218,6 +3316,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       await db
         .delete(schema.kredensialOcr)
@@ -3288,9 +3387,7 @@ export const Actions = {
         ) {
           throw new Error("Bukti transfer harus berupa foto JPG atau PNG.");
         }
-        buktiKey = `bukti/${Date.now()}-${Math.random()
-          .toString(36)
-          .slice(2, 10)}`;
+        buktiKey = `bukti/${Date.now()}-${tokenAcak(8)}`;
         await ctx.blobs.put(buktiKey, Buffer.from(args.bukti.dataBase64, "base64"), {
           contentType: args.bukti.mimeType,
         });
@@ -3382,6 +3479,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean(), aktifSampai: z.string() }),
     async handler(ctx, args) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const rows = await db
         .select()
@@ -3426,6 +3524,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const rows = await db
         .select()
@@ -3499,6 +3598,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean(), aktifSampai: z.string() }),
     async handler(ctx, args) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const paket = (await daftarPaket(db)).find(
         (p) => p.nama === args.paketNama,
@@ -3588,15 +3688,13 @@ export const Actions = {
         .returning({ id: schema.keluarga.id });
       const kel = kelRows[0];
       if (!kel) throw new Error("Pendaftaran gagal. Coba lagi.");
-      const salt = tokenAcak(12);
-      const hash = await hashKataSandi(args.kataSandi, salt);
       const userRows = await db
         .insert(schema.pengguna)
         .values({
           keluargaId: kel.id,
           nama: args.nama,
           email,
-          kataSandiHash: `${salt}:${hash}`,
+          kataSandiHash: await hashKataSandiBaru(args.kataSandi),
         })
         .returning({ id: schema.pengguna.id });
       const user = userRows[0];
@@ -3647,10 +3745,16 @@ export const Actions = {
       if (!user) {
         throw new Error("Email atau kata sandi tidak cocok.");
       }
-      const [salt = "", hashTersimpan = ""] = user.kataSandiHash.split(":");
-      const hash = await hashKataSandi(args.kataSandi, salt);
-      if (hash !== hashTersimpan) {
+      if (!(await verifikasiKataSandi(args.kataSandi, user.kataSandiHash))) {
         throw new Error("Email atau kata sandi tidak cocok.");
+      }
+      // Hash lama (SHA-256) yang masih lolos verifikasi di-upgrade ke
+      // PBKDF2 sekali ini, agar akun lama tidak terkunci.
+      if (!user.kataSandiHash.startsWith("pbkdf2:")) {
+        await db
+          .update(schema.pengguna)
+          .set({ kataSandiHash: await hashKataSandiBaru(args.kataSandi) })
+          .where(eq(schema.pengguna.id, user.id));
       }
       const kelRows = await db
         .select()
@@ -4168,6 +4272,7 @@ export const Actions = {
     request: z.object({}),
     response: z.object({ pengumuman: z.array(pengumumanItem) }),
     async handler(ctx) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const rows = await db
         .select()
@@ -4203,6 +4308,7 @@ export const Actions = {
     }),
     response: z.object({ id: z.number() }),
     async handler(ctx, args) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       if (args.sasaran === "paket" && !args.sasaranPaket) {
         throw new Error("Pilih paket sasaran untuk pengumuman ini.");
@@ -4243,6 +4349,7 @@ export const Actions = {
     request: z.object({ id: z.number().int().positive() }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       await db
         .delete(schema.pengumumanDitutup)
@@ -4283,6 +4390,7 @@ export const Actions = {
       ),
     }),
     async handler(ctx) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const sekarang = new Date();
       const awalBulan = new Date(sekarang.getFullYear(), sekarang.getMonth(), 1);
@@ -4377,6 +4485,7 @@ export const Actions = {
       ),
     }),
     async handler(ctx) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const [keluargaRows, penggunaRows, langgananRows, scanRows, acaraRows, batas, logRows] =
         await Promise.all([
@@ -4447,6 +4556,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       if (args.status === "dinonaktifkan" && !args.alasan) {
         throw new Error("Alasan penonaktifan wajib dicatat.");
@@ -4487,6 +4597,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean(), sesiDicabut: z.number() }),
     async handler(ctx, args) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const rows = await db
         .select()
@@ -4530,6 +4641,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const rows = await db
         .select()
@@ -4575,6 +4687,7 @@ export const Actions = {
       ),
     }),
     async handler(ctx) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const rows = await db
         .select()
@@ -4614,6 +4727,7 @@ export const Actions = {
       acara: z.array(z.object({ id: z.number(), nama: z.string() })),
     }),
     async handler(ctx, args) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const rows = await semuaAcara(db, args.keluargaId);
       return { acara: rows.map((a) => ({ id: a.id, nama: a.nama })) };
@@ -4655,6 +4769,7 @@ export const Actions = {
       ),
     }),
     async handler(ctx) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const [permintaanRows, refundRows, langgananRows, keluargaRows, acaraRows, catatanRows, scanRows] =
         await Promise.all([
@@ -4761,6 +4876,7 @@ export const Actions = {
     }),
     response: z.object({ id: z.number() }),
     async handler(ctx, args) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const konteks = await resolveKonteks(db, args.tokenSesi, args.keluargaAktifId);
       const rows = await db
@@ -4810,6 +4926,7 @@ export const Actions = {
     request: z.object({}),
     response: z.object({ tiket: z.array(tiketRingkas) }),
     async handler(ctx) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const rows = await db
         .select()
@@ -4833,6 +4950,8 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      if (args.penulis === "pemilik") wajibPemilik(ctx);
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const rows = await db
         .select()
@@ -4875,6 +4994,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const rows = await db
         .select()
@@ -4899,6 +5019,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const rows = await db
         .select()
@@ -5007,6 +5128,7 @@ export const Actions = {
       ),
     }),
     async handler(ctx, args) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const rows = await db
         .select()
@@ -5082,6 +5204,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const ids = new Set(args.template.map((t) => t.id));
       if (ids.size !== args.template.length) {

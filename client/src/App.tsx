@@ -664,6 +664,16 @@ export function App() {
   const [peringatanAcara, setPeringatanAcara] = useState<
     "scan" | "manual" | null
   >(null);
+  // Mode yang diminta di popup "Belum ada acara" — dibawa ke
+  // bukaDetail() begitu acara baru dibuat, supaya panel scan/manual
+  // langsung terbuka (dan ter-scroll). Dihapus begitu formulir acara
+  // ditutup, baik dibuat maupun dibatalkan.
+  const [modeTertunda, setModeTertunda] = useState<"scan" | "manual" | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!tampilFormAcara) setModeTertunda(null);
+  }, [tampilFormAcara]);
   const [versiSesi, setVersiSesi] = useState(0);
   const [kodeUndangan, setKodeUndangan] = useState("");
   const [bagianPemilik, setBagianPemilik] =
@@ -891,12 +901,14 @@ export function App() {
   // peralihan keluarga berada.
   function lanjutDariPeringatanAcara() {
     const anggota = dSamping?.peran === "anggota";
+    const mode = peringatanAcara;
     setPeringatanAcara(null);
     setDetail(null);
     if (anggota) {
       setTab("akun");
       return;
     }
+    setModeTertunda(mode);
     setTab("acara");
     setTampilFormAcara(true);
   }
@@ -1198,7 +1210,7 @@ export function App() {
                 <FormulirAcara
                   onSelesai={(id) => {
                     setTampilFormAcara(false);
-                    bukaDetail(id);
+                    bukaDetail(id, modeTertunda ?? undefined);
                   }}
                   onBatal={() => setTampilFormAcara(false)}
                 />
@@ -1228,7 +1240,7 @@ export function App() {
               setTampilForm={setTampilFormAcara}
               onDibuat={(id) => {
                 setTampilFormAcara(false);
-                bukaDetail(id);
+                bukaDetail(id, modeTertunda ?? undefined);
               }}
             />
           ) : tab === "cari" ? (

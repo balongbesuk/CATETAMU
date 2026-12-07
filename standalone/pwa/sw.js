@@ -2,12 +2,13 @@
 //
 // Hanya meng-cache shell aplikasi (berkas statis: JS/CSS/gambar/
 // manifest). Data TIDAK pernah di-cache: permintaan selain GET,
-// permintaan ke /files/ (foto & bukti transfer), dan navigasi
-// selalu lewat jaringan dulu — jadi data tamu selalu terbaru dari
-// server dan tidak tersimpan di cache peramban.
+// permintaan ke /files/ (foto & bukti transfer), endpoint status
+// sesi/pemilik (/mode-pemilik, /mode-server), dan navigasi selalu
+// lewat jaringan dulu — jadi data tamu selalu terbaru dari server
+// dan tidak tersimpan di cache peramban.
 //
 // Versi cache dinaikkan setiap kali perilaku worker ini berubah.
-const VERSI_CACHE = "catetamu-v1";
+const VERSI_CACHE = "catetamu-v2";
 const SHELL = ["/", "/manifest.webmanifest", "/ikon-daun.svg"];
 
 self.addEventListener("install", (event) => {
@@ -38,11 +39,15 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   const url = new URL(req.url);
   // Hanya GET sesama origin; API/aksi (POST), berkas unggahan,
-  // dan origin lain tidak disentuh worker ini.
+  // endpoint status sesi/pemilik, dan origin lain tidak disentuh
+  // worker ini — jawaban /mode-pemilik yang lama (false) tidak boleh
+  // disajikan lagi setelah pemilik baru saja masuk.
   if (
     req.method !== "GET" ||
     url.origin !== self.location.origin ||
-    url.pathname.startsWith("/files/")
+    url.pathname.startsWith("/files/") ||
+    url.pathname === "/mode-pemilik" ||
+    url.pathname === "/mode-server"
   ) {
     return;
   }

@@ -5,9 +5,12 @@
 //                           seperti klien Muse: {action, args} ->
 //                           {data} / {error})
 //   GET  /files/<key>    -> foto scan, bukti transfer, foto sampul
-//                           dari penyimpanan berkas lokal
-//   GET  /pemilik?kunci= -> membuka mode pemilik di peramban ini
-//                           (cookie) — lihat "Keamanan" di README
+//                           dari penyimpanan berkas lokal (digembangi:
+//                           sampul undangan publik, sisanya butuh sesi
+//                           pemilik data atau cookie pemilik)
+//   POST /pemilik        -> membuka mode pemilik di peramban ini
+//                           (kunci di JSON body, cookie 30 hari) —
+//                           kunci TIDAK PERNAH lewat URL lagi
 //   GET  /healthz        -> pemeriksaan kesehatan proses
 //   GET  /*              -> aplikasi web (hasil build klien di public/)
 //
@@ -18,7 +21,8 @@
 // Keamanan mode publik (CATETAMU_KUNCI_PEMILIK terisi):
 // - Aksi fasilitas pemilik (panel pemilik, pengaturan paket, API key,
 //   verifikasi pembayaran, pengumuman, template undangan) hanya boleh
-//   dipanggil dari peramban yang sudah membuka mode pemilik.
+//   dipanggil dari peramban yang sudah membuka mode pemilik, dan tiap
+//   handler-nya juga memeriksa penanda pemilik (wajibPemilik).
 // - Aksi lain di luar daftar publik hanya boleh dipanggil dengan sesi
 //   login yang sah atau mode pemilik — tanpa itu, mode "pemilik
 //   perangkat" khas pemakaian lokal Muse TIDAK berlaku, agar data
@@ -26,9 +30,10 @@
 // - Aksi publik: daftar/masuk akun, halaman undangan tamu + RSVP,
 //   daftar template, pengumuman, dan pengaturan umum untuk halaman
 //   depan (harga paket).
-// Bila CATETAMU_KUNCI_PEMILIK kosong, server berjalan dalam mode lokal
-// (semua aksi terbuka seperti di perangkat sendiri) — hanya untuk
-// pengujian di mesin sendiri, JANGAN dipakai di internet.
+// Bila CATETAMU_KUNCI_PEMILIK kosong/placeholder dan NODE_ENV=production,
+// server MENOLAK start. Mode lokal (semua aksi terbuka seperti di
+// perangkat sendiri) hanya bila dijalankan eksplisit dengan
+// CATETAMU_MODE_LOKAL=1 di mesin sendiri — JANGAN dipakai di internet.
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -45,7 +50,26 @@ import { buatCtx } from "./runtime";
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? "127.0.0.1";
-const KUNCI_PEMILIK = process.env.CATETAMU_KUNCI_PEMILIK ?? "";
+// Placeholder contoh dari repo BUKAN kunci — diperlakukan sebagai kosong.
+const KUNCI_PEMILIK =
+  (process.env.CATETAMU_KUNCI_PEMILIK ?? "") ===
+  "GANTI-DENGAN-KUNCI-RAHASIA-PEMILIK"
+    ? ""
+    : (process.env.CATETAMU_KUNCI_PEMILIK ?? "");
+const MODE_LOKAL = process.env.CATETAMU_MODE_LOKAL === "1";
+// NODE_ENV dibaca lewat kunci dinamis: bundler Bun mengganti
+// process.env.NODE_ENV dengan nilai saat build dan menghapus cabang
+// yang jadi mati — guard ini akan hilang dari dist/server.mjs bila
+// dibaca langsung. Dengan kunci dinamis, nilai runtime tetap dipakai.
+const LINGKUNGAN = process.env[`NODE_${"ENV"}`] ?? "";
+// Fail-open dilarang: di production tanpa kunci pemilik, server tidak
+// boleh start dan membuka semua aksi ke internet.
+if (LINGKUNGAN === "production" && !KUNCI_PEMILIK && !MODE_LOKAL) {
+  console.error(
+    "[catetamu] CATETAMU_KUNCI_PEMILIK kosong di production — server tidak dijalankan. Isi kunci pemilik, atau jalankan eksplisit dengan CATETAMU_MODE_LOKAL=1 di mesin sendiri.",
+  );
+  process.exit(1);
+}
 const BATAS_BODY = 30 * 1024 * 1024; // foto base64 sampai ±20 jt karakter
 
 // ---------- Persiapan sumber, database, migrasi ----------
@@ -179,6 +203,76 @@ async function sesiValid(token: unknown): Promise<boolean> {
   }
 }
 
+// Keluarga-keluarga yang boleh diakses satu token sesi: keluarganya
+// sendiri + keluarga yang mengundangnya sebagai anggota aktif.
+async function keluargaDariToken(token: unknown): Promise<Set<number>> {
+  const hasil = new Set<number>();
+  if (typeof token !== "string" || token.length === 0) return hasil;
+  try {
+    const baris = await db
+      .select()
+      .from(schema.sesiPengguna)
+      .where(eq(schema.sesiPengguna.token, token));
+    const sesi = baris[0];
+    if (!sesi || sesi.berakhirPada.getTime() <= Date.now()) return hasil;
+    const pengguna = await db
+      .select()
+      .from(schema.pengguna)
+      .where(eq(schema.pengguna.id, sesi.penggunaId));
+    if (!pengguna[0]) return hasil;
+    hasil.add(pengguna[0].keluargaId);
+    const anggota = await db
+      .select()
+      .from(schema.anggotaAcara)
+      .where(eq(schema.anggotaAcara.penggunaId, sesi.penggunaId));
+    for (const a of anggota) if (a.status === "aktif") hasil.add(a.keluargaId);
+  } catch {
+    // Gagal baca sesi = tidak ada akses.
+  }
+  return hasil;
+}
+
+// ---------- Rate limit ----------
+
+// Hitung-per-IP+aksi, in-memory. IP diambil dari header Cloudflare /
+// X-Forwarded-For dulu — di balik tunnel, remoteAddress selalu localhost.
+function ipDari(req: IncomingMessage): string {
+  const cf = req.headers["cf-connecting-ip"];
+  if (typeof cf === "string" && cf.length > 0) return cf;
+  const xff = req.headers["x-forwarded-for"];
+  if (typeof xff === "string" && xff.length > 0)
+    return xff.split(",")[0]?.trim() ?? "";
+  return req.socket.remoteAddress ?? "tak-dikenal";
+}
+
+const BATAS_LAJU: Record<string, { maks: number; jendelaMs: number }> = {
+  loginAccount: { maks: 10, jendelaMs: 5 * 60_000 },
+  registerAccount: { maks: 10, jendelaMs: 60 * 60_000 },
+  scanPhoto: { maks: 30, jendelaMs: 60 * 60_000 },
+  reextractDraft: { maks: 30, jendelaMs: 60 * 60_000 },
+  submitRsvp: { maks: 30, jendelaMs: 60 * 60_000 },
+  pemilik: { maks: 5, jendelaMs: 60_000 },
+};
+const hitunganLaju = new Map<string, number[]>();
+
+function kenaBatasLaju(kunci: string, aksi: string): boolean {
+  const batas = BATAS_LAJU[aksi];
+  if (!batas) return false;
+  const sekarang = Date.now();
+  const kunciPenuh = `${kunci}:${aksi}`;
+  const lama = (hitunganLaju.get(kunciPenuh) ?? []).filter(
+    (t) => sekarang - t < batas.jendelaMs,
+  );
+  if (lama.length >= batas.maks) {
+    hitunganLaju.set(kunciPenuh, lama);
+    return true;
+  }
+  lama.push(sekarang);
+  if (hitunganLaju.size > 10_000) hitunganLaju.clear();
+  hitunganLaju.set(kunciPenuh, lama);
+  return false;
+}
+
 // ---------- Utilitas HTTP ----------
 
 function kirimJson(res: ServerResponse, status: number, isi: unknown) {
@@ -186,6 +280,10 @@ function kirimJson(res: ServerResponse, status: number, isi: unknown) {
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "content-length": Buffer.byteLength(body),
+    // Jawaban JSON berisi status sesi/pemilik — tidak boleh di-cache
+    // peramban, kalau tidak /mode-pemilik yang lama (false) dipakai
+    // lagi setelah pemilik baru saja masuk.
+    "cache-control": "no-store",
   });
   res.end(body);
 }
@@ -259,6 +357,13 @@ async function tanganiAksi(req: IncomingMessage, res: ServerResponse) {
     return;
   }
 
+  if (kenaBatasLaju(ipDari(req), nama)) {
+    kirimJson(res, 429, {
+      error: "Terlalu banyak percobaan. Coba lagi sebentar.",
+    });
+    return;
+  }
+
   if (KUNCI_PEMILIK) {
     const pemilik = adalahPemilik(req);
     const perluPemilik =
@@ -266,8 +371,7 @@ async function tanganiAksi(req: IncomingMessage, res: ServerResponse) {
       (nama === "replyTicket" && args.penulis === "pemilik");
     if (perluPemilik && !pemilik) {
       kirimJson(res, 403, {
-        error:
-          "Aksi ini khusus pemilik aplikasi. Pemilik: buka /pemilik?kunci=KUNCI_PEMILIK sekali di peramban ini untuk membuka Panel Pemilik.",
+        error: "Aksi ini khusus pemilik aplikasi.",
       });
       return;
     }
@@ -290,9 +394,12 @@ async function tanganiAksi(req: IncomingMessage, res: ServerResponse) {
     return;
   }
 
+  // Penanda pemilik per-permintaan untuk wajibPemilik() di handler aksi
+  // pemilik (pertahanan berlapis, bukan hanya gerbang di atas).
+  const ctxPermintaan = { ...ctx, pemilik: KUNCI_PEMILIK ? adalahPemilik(req) : true };
   let hasil: unknown;
   try {
-    hasil = await spec.handler(ctx as never, terurai.data as never);
+    hasil = await spec.handler(ctxPermintaan as never, terurai.data as never);
   } catch (e) {
     kirimJson(res, 400, {
       error: e instanceof Error ? e.message : "Aksi gagal dijalankan.",
@@ -327,8 +434,22 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (req.method === "GET" && path === "/pemilik") {
-      const kunci = url.searchParams.get("kunci") ?? "";
+    // Kunci pemilik HANYA lewat JSON body — tidak pernah lewat URL lagi,
+    // agar tidak tercatat di riwayat browser, access log, atau log tunnel.
+    if (req.method === "POST" && path === "/pemilik") {
+      if (kenaBatasLaju(ipDari(req), "pemilik")) {
+        kirimJson(res, 429, {
+          error: "Terlalu banyak percobaan. Coba lagi sebentar.",
+        });
+        return;
+      }
+      let kunci = "";
+      try {
+        const isi = JSON.parse(await bacaBody(req)) as { kunci?: unknown };
+        if (typeof isi.kunci === "string") kunci = isi.kunci;
+      } catch {
+        kunci = "";
+      }
       if (KUNCI_PEMILIK && bandingAman(hashPemilik(kunci), hashPemilik(KUNCI_PEMILIK))) {
         const aman =
           req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
@@ -341,6 +462,14 @@ const server = createServer(async (req, res) => {
         res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
         res.end("Kunci pemilik tidak cocok.");
       }
+      return;
+    }
+
+    if (req.method === "GET" && path === "/pemilik") {
+      res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
+      res.end(
+        "Buka Panel Pemilik lewat formulir kunci pemilik di halaman Masuk.",
+      );
       return;
     }
 
@@ -383,6 +512,44 @@ const server = createServer(async (req, res) => {
       if (bagian.length === 0 || !existsSync(jalur) || !statSync(jalur).isFile()) {
         kirimJson(res, 404, { error: "Berkas tidak ditemukan." });
         return;
+      }
+      // Foto sampul undangan digital memang harus publik (tamu tanpa
+      // login). Foto buku tamu (scan/) dan bukti transfer (bukti/)
+      // hanya boleh dibuka pemilik aplikasi atau keluarga pemilik berkas.
+      if (!kunciBerkas.startsWith("undangan-digital/")) {
+        const pemilik = KUNCI_PEMILIK ? adalahPemilik(req) : true;
+        let boleh = pemilik;
+        if (!boleh) {
+          try {
+            // Token sesi keluarga disimpan di localStorage klien, jadi
+            // klien menyertakannya sebagai ?token= saat memuat gambar
+            // miliknya sendiri; tanpa token yang sah, berkas ditolak.
+            const tokenSesi = url.searchParams.get("token") ?? undefined;
+            const keluarga = await keluargaDariToken(tokenSesi);
+            let keluargaPemilik: number | null = null;
+            if (kunciBerkas.startsWith("scan/")) {
+              const baris = await db
+                .select()
+                .from(schema.hasilScan)
+                .where(eq(schema.hasilScan.fotoBlobKey, kunciBerkas));
+              keluargaPemilik = baris[0]?.keluargaId ?? null;
+            } else if (kunciBerkas.startsWith("bukti/")) {
+              const baris = await db
+                .select()
+                .from(schema.permintaanPembelian)
+                .where(eq(schema.permintaanPembelian.buktiBlobKey, kunciBerkas));
+              keluargaPemilik = baris[0]?.keluargaId ?? null;
+            }
+            boleh =
+              keluargaPemilik !== null && keluarga.has(keluargaPemilik);
+          } catch {
+            boleh = false;
+          }
+        }
+        if (!boleh) {
+          kirimJson(res, 401, { error: "Silakan masuk terlebih dahulu." });
+          return;
+        }
       }
       let tipe = "application/octet-stream";
       try {
@@ -470,7 +637,7 @@ server.listen(PORT, HOST, async () => {
       "  Mode        : PUBLIK — aksi pemilik & data keluarga digerbangi kunci pemilik + login.",
     );
     console.log(
-      "  Pemilik     : buka /pemilik?kunci=<CATETAMU_KUNCI_PEMILIK> sekali di peramban pemilik.",
+      "  Pemilik     : isi kunci pemilik di formulir halaman Masuk (dikirim lewat POST body, bukan URL).",
     );
   } else {
     console.log(

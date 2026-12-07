@@ -66,6 +66,18 @@ export function ambilTokenSesi(): string | null {
   }
 }
 
+// URL berkas milik keluarga sendiri (/files/scan/, /files/bukti/)
+// digerbangi server dengan token sesi — sertakan sebagai ?token= agar
+// <img> dan fetch (yang tidak mengirim token aksi) tetap lolos.
+// Sampul undangan (undangan-digital/) publik, jadi tidak ditambah token.
+export function urlBerkas(url: string | null): string | null {
+  if (!url || !url.startsWith("/files/")) return url;
+  if (url.startsWith("/files/undangan-digital/")) return url;
+  const token = ambilTokenSesi();
+  if (!token) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`;
+}
+
 export function simpanTokenSesi(token: string | null) {
   try {
     if (token) window.localStorage.setItem(KUNCI_TOKEN, token);

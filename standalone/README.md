@@ -81,7 +81,7 @@ menambah dua gerbang bila `CATETAMU_KUNCI_PEMILIK` terisi:
    berlaku di server publik.
 
 Cara membuka mode pemilik (sekali per peramban): buka alamat
-`domain-kamu/pemilik?kunci=<CATETAMU_KUNCI_PEMILIK>` di perambanmu.
+formulir kunci pemilik di halaman Masuk (kunci dikirim lewat POST body, bukan URL).
 Setelah itu Panel Pemilik dan seluruh aplikasi terbuka normal di
 peramban tersebut selama 30 hari (cookie `HttpOnly`). Untuk
 menutupnya lagi: buka `domain-kamu/pemilik/keluar`.
@@ -189,7 +189,7 @@ dengan isi dari `supervisor.conf` di folder ini (sesuaikan path-nya).
 ### 5. Selesai — periksa dari luar
 
 - Buka domain CATETAMU-mu → halaman depan tampil.
-- Buka `domain-kamu/pemilik?kunci=<kuncimu>` sekali di perambanmu →
+- Isi kunci pemilik di formulir halaman Masuk sekali di perambanmu →
   kamu masuk sebagai pemilik (Panel Pemilik terbuka).
 - Pengguna lain menekan **Daftar**, membuat akun + keluarganya
   sendiri; datanya terpisah penuh per keluarga seperti di versi Muse.
@@ -230,7 +230,7 @@ baru, selesai.
 | Situs tampil "Aplikasi web belum dibangun" | `bun run build` belum dijalankan di folder `standalone/` |
 | `502 Bad Gateway` di Nginx | Proses mati: `pm2 status`, `pm2 logs catetamu`; pastikan `PORT` di PM2 sama dengan target reverse proxy |
 | Scan selalu "belum berhasil dibaca" | `pm2 logs catetamu` mencatat sebab OCR sebenarnya (key belum diatur / ditolak / kuota). Atur key di Pengaturan → API Key OCR |
-| Panel Pemilik menolak (403) | Buka `/pemilik?kunci=…` di peramban yang sama; pastikan `CATETAMU_KUNCI_PEMILIK` terisi di konfigurasi PM2 lalu `pm2 restart catetamu --update-env` |
+| Panel Pemilik menolak (403) | Isi kunci pemilik di formulir halaman Masuk di peramban yang sama; pastikan `CATETAMU_KUNCI_PEMILIK` terisi di konfigurasi PM2 lalu `pm2 restart catetamu --update-env` |
 | Pengguna diminta masuk terus | Wajar di mode publik: tanpa login hanya halaman depan, undangan tamu, dan daftar/masuk yang terbuka |
 | Unggahan foto gagal di tengah | Naikkan `client_max_body_size` Nginx menjadi `30m` |
 | Port 8787 bentrok | Ubah `PORT` di `ecosystem.config.cjs` **dan** target reverse proxy Nginx |

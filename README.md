@@ -74,7 +74,7 @@ Pada `standalone/ecosystem.config.cjs`, isi `CATETAMU_KUNCI_PEMILIK` dengan kunc
 openssl rand -hex 24
 ```
 
-Konfigurasi: `interpreter` adalah jalur ke biner Bun, `PORT` adalah `8787`, dan `HOST` adalah `127.0.0.1`. Jangan menggunakan kunci contoh dari repositori. Panel Pemilik dibuka melalui `domain-anda/pemilik?kunci=<kunci-anda>`.
+Konfigurasi: `interpreter` adalah jalur ke biner Bun, `PORT` adalah `8787`, dan `HOST` adalah `127.0.0.1`. Jangan menggunakan kunci contoh dari repositori. Panel Pemilik dibuka lewat formulir kunci pemilik di halaman Masuk (kunci dikirim lewat POST body, bukan URL).
 
 ### 5. Jalankan dengan PM2
 
@@ -100,7 +100,7 @@ SSL ditangani oleh Cloudflare melalui tunnel.
 
 ### 7. Atur kunci pemindaian foto
 
-1. Buka `domain-anda/pemilik?kunci=<kunci-anda>` satu kali pada peramban yang sama.
+1. Isi kunci pemilik di formulir halaman Masuk satu kali pada peramban yang sama.
 2. Buka Pengaturan → API Key OCR, lalu isi kunci Datalab. Kunci tidak ditulis pada kode, konfigurasi, atau commit.
 3. Pindai satu halaman buku tamu untuk menguji. Tanpa kunci ini, pemindaian akan gagal.
 
@@ -127,7 +127,7 @@ Cadangan: salin folder `standalone/data/` secara berkala. Folder tersebut berisi
 | 502 Bad Gateway | Periksa `pm2 logs catetamu`; pastikan PORT pada PM2 sama dengan service tunnel (8787). |
 | "Aplikasi web belum dibangun" | Jalankan `bun run build` pada direktori `standalone/`. |
 | Pemindaian selalu gagal | Periksa apakah kunci Datalab telah diatur (Pengaturan → API Key OCR); periksa `pm2 logs catetamu` untuk penyebabnya. |
-| Panel Pemilik 403 | Buka `/pemilik?kunci=…` pada peramban yang sama; setelah mengubah kunci, jalankan `pm2 restart catetamu --update-env`. |
+| Panel Pemilik 403 | Isi kunci pemilik di formulir halaman Masuk pada peramban yang sama; setelah mengubah kunci, jalankan `pm2 restart catetamu --update-env`. |
 | `bun` tidak dikenal | Gunakan jalur lengkap ke biner Bun, atau buka ulang terminal. |
 
 ## Teknologi

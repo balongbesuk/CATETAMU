@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
-import { api, type ApiResponse } from "./api";
+import { api, urlBerkas, type ApiResponse } from "./api";
 import { PesanGagal, PilihanKandidat, type Kandidat } from "./components";
 import { Camera, Image as IkonGambar, TriangleAlert } from "lucide-react";
 import {
@@ -254,7 +254,7 @@ export function ScanFlow({
       if (scanId === null || !fotoUrl) {
         throw new Error("Foto tersimpan tidak tersedia.");
       }
-      const resp = await fetch(fotoUrl);
+      const resp = await fetch(urlBerkas(fotoUrl) ?? fotoUrl);
       if (!resp.ok) throw new Error("Foto tersimpan tidak dapat diambil.");
       const blob = await resp.blob();
       const file = new File([blob], "buku-tamu.jpg", {
@@ -680,7 +680,7 @@ export function ScanFlow({
           )}
           {fotoUrl && (
             <img
-              src={fotoUrl}
+              src={urlBerkas(fotoUrl) ?? fotoUrl}
               alt="Foto halaman buku tamu yang dipindai"
               className="mt-3 max-h-96 w-full rounded-lg border border-garis object-contain"
             />
@@ -691,8 +691,8 @@ export function ScanFlow({
                 Draf ini dibuat sebelum baris hasil scan tersimpan di server,
                 jadi {jumlahTercatat} baris bacaannya belum ikut tersimpan.
                 Foto aslinya masih ada — baca ulang dari foto tersimpan untuk
-                mengisi barisnya kembali. Pembacaan ulang ini tidak memakai
-                kuota halaman scan.
+                mengisi barisnya kembali. Pembacaan ulang memakai kuota
+                halaman scan yang sama seperti pindai baru.
               </p>
               <button
                 type="button"

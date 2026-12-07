@@ -217,22 +217,22 @@ export function TombolTema({
 
 /**
  * Formulir sekali-pakai untuk membuka mode pemilik aplikasi di
- * peramban ini (server mandiri). Kunci dikirim lewat navigasi ke
- * /pemilik?kunci=... — server memasang cookie pemilik lalu mengarahkan
- * kembali ke aplikasi. Kunci TIDAK disimpan di localStorage dan tidak
- * dikirim ke aksi mana pun.
+ * peramban ini (server mandiri). Kunci dikirim lewat POST body ke
+ * /pemilik — tidak pernah lewat URL. Kunci TIDAK disimpan di
+ * localStorage dan tidak dikirim ke aksi mana pun.
  */
 export function FormulirKunciPemilik() {
   const [kunci, setKunci] = useState("");
   const [galat, setGalat] = useState("");
 
-  function kirim(e: FormEvent) {
+  async function kirim(e: FormEvent) {
     e.preventDefault();
     if (kunci.trim().length === 0) {
       setGalat("Isi kunci pemilik terlebih dahulu.");
       return;
     }
-    bukaModePemilik(kunci);
+    const ok = await bukaModePemilik(kunci);
+    if (!ok) setGalat("Kunci pemilik tidak cocok.");
   }
 
   return (

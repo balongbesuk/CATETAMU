@@ -5,7 +5,7 @@
 //
 // Isi CATETAMU_KUNCI_PEMILIK dengan kata kunci rahasia milikmu sendiri
 // (bebas, minimal 16 karakter) SEBELUM menjalankan. Kunci ini membuka
-// Panel Pemilik lewat https://domain-kamu/pemilik?kunci=<kunci itu>
+// Panel Pemilik: isi kunci ini di formulir halaman Masuk (dikirim lewat POST body, bukan URL).
 // dan menggerbangi seluruh data dari akses tanpa login.
 module.exports = {
   apps: [

@@ -191,9 +191,27 @@ export function gantiTema(): Tema {
   return berikut;
 }
 
-/** Buka mode pemilik aplikasi di peramban ini (server mandiri). */
-export function bukaModePemilik(kunciPemilik: string) {
+/**
+ * Buka mode pemilik aplikasi di peramban ini (server mandiri).
+ * Kunci dikirim lewat POST body ke /pemilik — TIDAK PERNAH lewat URL,
+ * agar tidak tercatat di riwayat browser atau log server. Server
+ * memasang cookie pemilik lalu mengarahkan kembali ke aplikasi.
+ * Mengembalikan false bila kunci ditolak.
+ */
+export async function bukaModePemilik(kunciPemilik: string): Promise<boolean> {
   const kunci = kunciPemilik.trim();
-  if (!kunci) return;
-  window.location.href = `/pemilik?kunci=${encodeURIComponent(kunci)}`;
+  if (!kunci) return false;
+  // redirect manual: jangan ikuti 302 ke "/" di dalam fetch — cookie
+  // pemilik dari respons 302 harus tersimpan dulu sebelum halaman
+  // dimuat ulang; mengikuti redirect di dalam fetch membuat cookie
+  // belum tentu terbaca gerbang sesi pada pemuatan pertama.
+  const resp = await fetch("/pemilik", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ kunci }),
+    redirect: "manual",
+  });
+  if (resp.status !== 302) return false;
+  window.location.assign("/");
+  return true;
 }

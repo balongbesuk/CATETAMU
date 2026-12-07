@@ -593,10 +593,22 @@ export function DetailAcara({
       60,
     );
   // Dibuka dari awal ("+"/dashboard): scroll sekali setelah data dimuat.
+  // Seksi undangan di atas panel memuat template secara async, jadi
+  // tinggi halaman masih bisa bertambah setelah scroll pertama — cek
+  // sekali lagi setelahnya; hanya scroll ulang bila panel masih di
+  // luar viewport.
   const sudahMuat = !detail.isPending;
   useEffect(() => {
-    if (sudahMuat && (tampilScan || tampilManual))
-      gulirKePanel(tampilScan ? "panel-scan" : "panel-manual");
+    if (!sudahMuat || !(tampilScan || tampilManual)) return;
+    const id = tampilScan ? "panel-scan" : "panel-manual";
+    gulirKePanel(id);
+    const periksa = window.setTimeout(() => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const atas = el.getBoundingClientRect().top;
+      if (atas < 0 || atas >= window.innerHeight) gulirKePanel(id);
+    }, 900);
+    return () => window.clearTimeout(periksa);
     // Hanya saat muat: pembukaan lewat tombol ditangani handler-nya sendiri.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sudahMuat]);
@@ -754,7 +766,10 @@ export function DetailAcara({
         {peran !== "anggota" && (
           <button
             type="button"
-            onClick={() => setTampilUbahAcara((v) => !v)}
+            onClick={() => {
+              if (!tampilUbahAcara) gulirKePanel("panel-ubah-acara");
+              setTampilUbahAcara((v) => !v);
+            }}
             className="rounded-lg border border-garis px-4 py-3"
           >
             Ubah Acara
@@ -776,7 +791,7 @@ export function DetailAcara({
       {peran !== "anggota" && <SeksiUndanganDigital acaraId={acaraId} />}
 
       {tampilUbahAcara && (
-        <div className="mt-4">
+        <div id="panel-ubah-acara" className="mt-4 scroll-mt-20">
           <FormulirAcara
             awal={{
               id: acara.id,
