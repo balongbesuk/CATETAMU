@@ -9,7 +9,7 @@ export const LABEL_JENIS: Record<string, string> = {
 };
 
 export function formatRupiah(n: number): string {
-  return `Rp${n.toLocaleString("id-ID")}`;
+  return `Rp ${n.toLocaleString("id-ID")}`;
 }
 
 const NAMA_BULAN = [

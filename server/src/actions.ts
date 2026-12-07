@@ -4631,6 +4631,9 @@ export const Actions = {
       jumlahDitolak: z.number(),
       totalRefund: z.number(),
       pemasukanBersih: z.number(),
+      totalKeluarga: z.number(),
+      paketAktif: z.number(),
+      permohonanMenunggu: z.number(),
       perPaket: z.array(
         z.object({
           paketNama: z.string(),
@@ -4726,6 +4729,13 @@ export const Actions = {
         jumlahDitolak: ditolak.length,
         totalRefund,
         pemasukanBersih: totalPemasukan - totalRefund,
+        totalKeluarga: keluargaRows.length,
+        paketAktif: langgananRows.filter(
+          (l) => l.aktifSampai.getTime() > sekarang.getTime(),
+        ).length,
+        permohonanMenunggu: permintaanRows.filter(
+          (p) => p.status === "menunggu",
+        ).length,
         perPaket: [...perPaketMap.entries()]
           .map(([paketNama, v]) => ({ paketNama, ...v }))
           .sort((a, b) => b.total - a.total),

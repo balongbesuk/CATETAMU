@@ -1186,6 +1186,7 @@ export function App() {
             <HalamanPanelPemilik
               bagian={bagianPemilik}
               onKeluar={keluarPemilik}
+              onKeBagian={pilihBagianPemilik}
             />
           ) : (
             <HalamanPengaturan

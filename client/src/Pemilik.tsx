@@ -597,7 +597,7 @@ function PengumumanPemilik({
 
 // ---------- 5.16.6 Laporan pemilik ----------
 
-function LaporanPemilik() {
+function LaporanPemilik({ onKePaket }: { onKePaket?: () => void }) {
   const laporan = useQuery({
     queryKey: ["laporanPemilik"],
     queryFn: () => api.getOwnerReport({}),
@@ -608,6 +608,33 @@ function LaporanPemilik() {
   }
   const d = laporan.data;
   const maksBulan = Math.max(1, ...d.perBulan.map((b) => b.pemasukan));
+  const bulanPertama = d.perBulan[0]?.label ?? "";
+  const bulanTerakhir = d.perBulan[d.perBulan.length - 1]?.label ?? "";
+  const kartu: { label: string; nilai: string; sub: string }[] = [
+    {
+      label: "Pemasukan terverifikasi",
+      nilai: formatRupiah(d.totalPemasukan),
+      sub: `${d.jumlahTerverifikasi} pembayaran terverifikasi`,
+    },
+    {
+      label: "Pembayaran ditolak",
+      nilai: `${d.jumlahDitolak} pembayaran`,
+      sub: `${formatRupiah(d.totalDitolak)} ditolak`,
+    },
+    {
+      label: "Pengembalian dana",
+      nilai: formatRupiah(d.totalRefund),
+      sub:
+        d.totalRefund > 0
+          ? "dikembalikan ke pengguna"
+          : "belum ada pengembalian",
+    },
+    {
+      label: "Pemasukan bersih",
+      nilai: formatRupiah(d.pemasukanBersih),
+      sub: "terverifikasi dikurangi pengembalian",
+    },
+  ];
   return (
     <div className="mt-6 border-t border-garis pt-4">
       <h4 className="font-serif text-lg font-bold">Laporan Pemilik</h4>
@@ -616,32 +643,70 @@ function LaporanPemilik() {
         adalah harga paket yang dibayar pengguna, bukan nominal pemberian
         tamu.
       </p>
-      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {/* Ringkasan layanan di atas angka keuangan: supaya laporan tidak
+          hanya menampilkan nol saat belum ada pemasukan. */}
+      <div className="mt-3 grid grid-cols-3 gap-3">
         {[
-          ["Pemasukan terverifikasi", formatRupiah(d.totalPemasukan)],
-          ["Pembayaran ditolak", `${d.jumlahDitolak} (${formatRupiah(d.totalDitolak)})`],
-          ["Pengembalian dana", formatRupiah(d.totalRefund)],
-          ["Pemasukan bersih", formatRupiah(d.pemasukanBersih)],
+          ["Keluarga terdaftar", String(d.totalKeluarga)],
+          ["Paket aktif", String(d.paketAktif)],
+          ["Permohonan menunggu", String(d.permohonanMenunggu)],
         ].map(([label, nilai]) => (
           <div
             key={label}
-            className="rounded-xl border border-garis bg-lembar p-3"
+            className="rounded-xl border border-garis bg-paper p-3"
           >
-            <p className="text-xs tracking-wide text-redup uppercase">{label}</p>
-            <p className="mt-1 font-serif text-lg font-bold">{nilai}</p>
+            <p className="text-[11px] leading-snug text-redup">{label}</p>
+            <p className="mt-1 text-xl font-bold">{nilai}</p>
           </div>
         ))}
       </div>
-      <p className="mt-2 text-sm text-redup">
-        {d.jumlahTerverifikasi} pembayaran terverifikasi masuk dalam
-        rekap di atas.
-      </p>
+      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {kartu.map(({ label, nilai, sub }) => (
+          <div
+            key={label}
+            className="min-w-0 rounded-xl border border-garis bg-lembar p-3"
+          >
+            <p className="text-[11px] leading-snug tracking-wide text-redup uppercase">
+              {label}
+            </p>
+            <p className="mt-1 break-words font-serif text-base font-bold sm:text-lg">
+              {nilai}
+            </p>
+            <p className="mt-0.5 text-xs text-redup">{sub}</p>
+          </div>
+        ))}
+      </div>
+      {d.totalPemasukan === 0 && (
+        <p className="mt-3 rounded-xl bg-paper p-3 text-sm">
+          Belum ada pemasukan: belum ada pembayaran paket yang
+          terverifikasi. Harga paket saat ini masih kosong, jadi pengguna
+          belum bisa membeli paket.{" "}
+          {onKePaket ? (
+            <button
+              type="button"
+              onClick={onKePaket}
+              className="font-semibold text-zamrud-gelap underline underline-offset-2"
+            >
+              Isi harga paket di Paket &amp; Harga
+            </button>
+          ) : (
+            <>Isi harga paket di menu Paket &amp; Harga.</>
+          )}
+        </p>
+      )}
 
       <h5 className="mt-4 font-semibold">Pemasukan per Bulan</h5>
+      <p className="mt-0.5 text-xs text-redup">
+        6 bulan terakhir
+        {bulanPertama && bulanTerakhir
+          ? ` (${bulanPertama} – ${bulanTerakhir})`
+          : ""}
+        . Bulan tanpa pemasukan tetap ditampilkan dengan Rp 0.
+      </p>
       <div className="mt-2 flex flex-col gap-1">
         {d.perBulan.map((b) => (
           <div key={b.bulan} className="flex items-center gap-2 text-sm">
-            <span className="w-36 shrink-0">{b.label}</span>
+            <span className="w-28 shrink-0 sm:w-36">{b.label}</span>
             <span className="h-4 min-w-0 flex-1 rounded bg-paper">
               <span
                 className="block h-4 rounded bg-zamrud"
@@ -650,7 +715,7 @@ function LaporanPemilik() {
                 }}
               />
             </span>
-            <span className="w-32 shrink-0 text-right font-medium">
+            <span className="w-24 shrink-0 text-right text-xs font-medium sm:w-32 sm:text-sm">
               {formatRupiah(b.pemasukan)}
             </span>
           </div>
@@ -662,7 +727,9 @@ function LaporanPemilik() {
           <h5 className="font-semibold">Pemasukan per Paket</h5>
           {d.perPaket.length === 0 ? (
             <p className="mt-1 text-sm text-redup">
-              Belum ada pembayaran terverifikasi.
+              Belum ada pembayaran terverifikasi, jadi belum ada pemasukan
+              per paket. Begitu ada pembelian yang disetujui, rinciannya
+              muncul di sini.
             </p>
           ) : (
             <ul className="mt-1 flex flex-col gap-1 text-sm">
@@ -678,7 +745,11 @@ function LaporanPemilik() {
           )}
           <h5 className="mt-4 font-semibold">Paket Paling Laku (aktivasi)</h5>
           {d.paketTerlaris.length === 0 ? (
-            <p className="mt-1 text-sm text-redup">Belum ada aktivasi paket.</p>
+            <p className="mt-1 text-sm text-redup">
+              Belum ada aktivasi paket — belum ada langganan yang aktif.
+              Paket yang diaktifkan (termasuk pemberian manual) akan
+              diurutkan di sini.
+            </p>
           ) : (
             <ul className="mt-1 flex flex-col gap-1 text-sm">
               {d.paketTerlaris.map((p) => (
@@ -692,6 +763,11 @@ function LaporanPemilik() {
         </div>
         <div>
           <h5 className="font-semibold">Keluarga Aktif &amp; Baru per Bulan</h5>
+          <p className="mt-0.5 text-xs text-redup">
+            Aktif = keluarga yang membuat acara, mencatat tamu, atau
+            memindai di bulan itu. Baru = keluarga yang terdaftar di bulan
+            itu.
+          </p>
           <ul className="mt-1 flex flex-col gap-1 text-sm">
             {d.perBulan.map((b) => (
               <li key={b.bulan} className="flex justify-between gap-2">
@@ -811,9 +887,11 @@ export type BagianPemilik =
 export function HalamanPanelPemilik({
   bagian,
   onKeluar,
+  onKeBagian,
 }: {
   bagian: BagianPemilik;
   onKeluar: () => void;
+  onKeBagian?: (bagian: BagianPemilik) => void;
 }) {
   const pengaturanQ = useQuery({
     queryKey: ["settings"],
@@ -869,7 +947,13 @@ export function HalamanPanelPemilik({
             />
           </div>
         )}
-        {bagian === "laporan" && <LaporanPemilik />}
+        {bagian === "laporan" && (
+          <LaporanPemilik
+            onKePaket={
+              onKeBagian ? () => onKeBagian("paket") : undefined
+            }
+          />
+        )}
         {bagian === "pengaturan" && <PengaturanServer />}
         {bagian === "bantuan" && (
           <div className="mt-6 border-t border-garis pt-4">
