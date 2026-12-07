@@ -25,6 +25,7 @@ fileKeJpegBase64,
 formatRupiah,
 formatTanggal,
 formatTanggalWaktu,
+uraiDaftarTamu,
 } from "./lib";
 
 const FIELDS = actionFields<typeof Actions>();
@@ -992,6 +993,12 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
   const [namaTamuBaru, setNamaTamuBaru] = useState("");
   const [alamatTamuBaru, setAlamatTamuBaru] = useState("");
   const [tampilPilihLama, setTampilPilihLama] = useState(false);
+  const [tampilTempel, setTampilTempel] = useState(false);
+  const [teksTempel, setTeksTempel] = useState("");
+  const [tempelBerjalan, setTempelBerjalan] = useState(false);
+  const [ringkasanTempel, setRingkasanTempel] = useState("");
+  const [galatTempel, setGalatTempel] = useState("");
+  const [dilewatiTempel, setDilewatiTempel] = useState<string[]>([]);
   const [tersinkron, setTersinkron] = useState<number | null>(null);
 
   const undanganAda = detail.data?.undangan ?? null;
@@ -1053,6 +1060,62 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
     onError: (e) =>
       setGalat(e instanceof Error ? e.message : "Tamu gagal ditambahkan."),
   });
+
+  // Tempel daftar tamu: pakai aksi tambah-satu yang sama dengan "+ Tamu",
+  // dipanggil berurutan supaya tiap tamu tetap melewati cek kuota dan
+  // token personalnya dibuat seperti biasa. addInvitationGuestsBulk
+  // tidak bisa dipakai di sini: ia hanya menerima orangIds yang sudah
+  // ada, bukan nama/alamat baru.
+  async function tambahDariDaftar() {
+    const { tamu, dilewati } = uraiDaftarTamu(teksTempel);
+    setGalatTempel("");
+    setRingkasanTempel("");
+    setDilewatiTempel([]);
+    if (tamu.length === 0) {
+      setDilewatiTempel(dilewati);
+      setGalatTempel(
+        dilewati.length > 0
+          ? "Tidak ada baris yang bisa ditambahkan — periksa format daftarnya."
+          : "Tempel dulu daftar tamunya.",
+      );
+      return;
+    }
+    setTempelBerjalan(true);
+    let ditambahkan = 0;
+    let dilewatiKuota = 0;
+    const gagal: string[] = [];
+    for (const t of tamu) {
+      try {
+        await api.addInvitationGuest({
+          acaraId,
+          nama: t.nama,
+          alamat: t.alamat,
+        });
+        ditambahkan += 1;
+      } catch (e) {
+        const pesan = e instanceof Error ? e.message : "Gagal.";
+        if (pesan.includes("dibatasi")) {
+          // Kuota opsi gratis habis: sisanya pasti gagal juga.
+          dilewatiKuota = tamu.length - ditambahkan - gagal.length;
+          break;
+        }
+        gagal.push(`${t.nama}${t.alamat ? ` — ${t.alamat}` : ""}`);
+      }
+    }
+    setTempelBerjalan(false);
+    setTeksTempel("");
+    segarkan();
+    const lewati = [...dilewati, ...gagal];
+    const bagian = [`${ditambahkan} tamu ditambahkan`];
+    if (dilewatiKuota > 0) {
+      bagian.push(
+        `${dilewatiKuota} dilewati (batas tamu opsi gratis tercapai — aktifkan paket berbayar untuk menambah tanpa batas)`,
+      );
+    }
+    if (lewati.length > 0) bagian.push(`${lewati.length} baris dilewati`);
+    setRingkasanTempel(bagian.join("; ") + ".");
+    setDilewatiTempel(lewati);
+  }
 
   async function pilihFoto(file: File | null) {
     if (!file) return;
@@ -1503,10 +1566,74 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
                 />
               </div>
             )}
+            <button
+              type="button"
+              onClick={() => setTampilTempel((v) => !v)}
+              className="mt-3 rounded-lg border border-garis px-3 py-2 text-sm font-semibold"
+            >
+              {tampilTempel ? "Tutup tempel daftar tamu" : "Tempel daftar tamu"}
+            </button>
+            {tampilTempel && (
+              <div className="mt-3">
+                <label
+                  htmlFor="tempel-daftar-tamu"
+                  className="text-sm text-redup leading-relaxed"
+                >
+                  Satu tamu per baris:{" "}
+                  <span className="font-mono">Nama — Alamat</span>,{" "}
+                  <span className="font-mono">Nama, Alamat</span>, atau nama
+                  saja. Tempelan dari Excel (kolom Nama dan Alamat) juga
+                  bisa.
+                </label>
+                <textarea
+                  id="tempel-daftar-tamu"
+                  aria-label="Tempel daftar tamu, satu tamu per baris"
+                  value={teksTempel}
+                  onChange={(e) => setTeksTempel(e.target.value)}
+                  placeholder={
+                    "Budi Santoso — Jl. Merdeka 12\nSiti Aminah, Ds. Balongbesuk\nAhmad Hidayat"
+                  }
+                  rows={5}
+                  className="mt-2 w-full rounded-md border border-garis bg-paper px-3 py-2 text-sm"
+                />
+                {galatTempel && <PesanGagal pesan={galatTempel} />}
+                {ringkasanTempel && (
+                  <p
+                    role="status"
+                    className="mt-2 text-sm font-medium text-zamrud"
+                  >
+                    {ringkasanTempel}
+                  </p>
+                )}
+                {dilewatiTempel.length > 0 && (
+                  <div className="mt-2 rounded-lg border border-garis px-3 py-2 text-sm">
+                    <p className="font-semibold">
+                      Baris yang dilewati ({dilewatiTempel.length}):
+                    </p>
+                    <ul className="mt-1 list-disc pl-5 text-redup">
+                      {dilewatiTempel.map((b, i) => (
+                        <li key={i} className="break-words">
+                          {b}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  disabled={tempelBerjalan || teksTempel.trim().length === 0}
+                  onClick={() => void tambahDariDaftar()}
+                  className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
+                >
+                  {tempelBerjalan ? "Menambahkan…" : "Tambah dari daftar"}
+                </button>
+              </div>
+            )}
             {d.tamu.length === 0 ? (
               <p className="mt-3 text-sm text-redup">
                 Belum ada tamu undangan. Tambahkan dengan mengetik nama dan
-                alamat, atau ambil dari data tamu lama keluargamu.
+                alamat, tempel daftar tamu, atau ambil dari data tamu lama
+                keluargamu.
               </p>
             ) : (
               <ul className="mt-3 flex flex-col gap-2">

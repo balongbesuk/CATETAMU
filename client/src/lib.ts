@@ -215,3 +215,52 @@ export async function bukaModePemilik(kunciPemilik: string): Promise<boolean> {
   window.location.assign("/");
   return true;
 }
+
+export interface TamuTempel {
+  nama: string;
+  alamat: string;
+}
+
+export interface HasilUraiDaftarTamu {
+  tamu: TamuTempel[];
+  /** Baris yang dilewati apa adanya (nama kosong atau melebihi batas server). */
+  dilewati: string[];
+}
+
+/**
+ * Urai daftar tamu yang ditempel, satu tamu per baris:
+ * "Nama — Alamat", "Nama - Alamat", "Nama, Alamat", nama saja, atau
+ * tempelan Excel (tab memisahkan Nama dan Alamat). Baris kosong
+ * dilewati diam-diam; baris tanpa nama masuk `dilewati`, tidak ditebak.
+ * Baris tanpa pemisah apa pun dibaca sebagai nama saja.
+ */
+export function uraiDaftarTamu(teks: string): HasilUraiDaftarTamu {
+  const tamu: TamuTempel[] = [];
+  const dilewati: string[] = [];
+  for (const mentah of teks.split(/\r?\n/)) {
+    const baris = mentah.trim();
+    if (!baris) continue;
+    let nama = "";
+    let alamat = "";
+    const kolom = baris.split("\t").map((k) => k.trim());
+    if (kolom.length > 1) {
+      nama = kolom[0];
+      alamat = kolom.slice(1).filter(Boolean).join(" ");
+    } else {
+      const pisah = baris.match(/^(.*?)\s*(?:—|–|\s+-\s+|,)\s*(.*)$/);
+      if (pisah) {
+        nama = (pisah[1] ?? "").trim();
+        alamat = (pisah[2] ?? "").trim();
+      } else {
+        nama = baris;
+      }
+    }
+    // Batas sama dengan validasi server addInvitationGuest.
+    if (!nama || nama.length > 120 || alamat.length > 200) {
+      dilewati.push(baris);
+      continue;
+    }
+    tamu.push({ nama, alamat });
+  }
+  return { tamu, dilewati };
+}
