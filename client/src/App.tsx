@@ -694,7 +694,28 @@ export function App() {
       ]);
       if (pemilik) return "pemilik" as const;
       if (akun.masuk) return "keluarga" as const;
-      if (publik) return "tanpa-sesi" as const;
+      if (publik) {
+        // Penanda "pernah masuk" yang yatim dibersihkan di sini.
+        // Di server publik, penanda localStorage saja tidak memberi
+        // akses apa pun — yang berlaku hanya token sesi keluarga atau
+        // cookie pemilik, dan keduanya sudah terbukti tidak ada (hasil
+        // gerbang "tanpa-sesi"). Jadi kalau penanda masih ada, ia pasti
+        // sisa dari keluar di bawah kode lama yang tidak pernah
+        // menghapusnya, dan kalau dibiarkan ia akan terus membuat
+        // landing menampilkan "Buka Dashboard" serta tombol "Pilih
+        // paket ini" membuka tab Masuk, bukan Daftar. Membersihkannya
+        // di pemeriksaan gerbang (sebelum hasil gerbang dipakai untuk
+        // render) membuat penanda yatim itu terbuang begitu halaman
+        // dimuat, tanpa menunggu pengguna masuk-keluar lagi. Masuk
+        // berikutnya akan menyimpan penanda baru (setelahMasuk).
+        //
+        // Sengaja TIDAK dibersihkan pada hasil "perangkat": di luar
+        // server publik data perangkat dapat dibuka tanpa akun, dan
+        // penanda di sana adalah cadangan bukti masuk (dipakai
+        // bukaPembelian() dan pengarahan awal) — bukan penanda yatim.
+        hapusSudahMasuk();
+        return "tanpa-sesi" as const;
+      }
       return "perangkat" as const;
     },
   });
