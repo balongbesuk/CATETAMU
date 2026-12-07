@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
@@ -576,39 +576,30 @@ export function DetailAcara({
   const [tampilUbahAcara, setTampilUbahAcara] = useState(false);
   const [yakinHapusAcara, setYakinHapusAcara] = useState(false);
   const [info, setInfo] = useState("");
-  // Panel yang terakhir dibuka: dipakai untuk mengarahkan scroll saat
-  // panel dibuka, supaya panel langsung terlihat di viewport.
-  const panelTerakhirRef = useRef<"scan" | "manual" | null>(
-    tampilScan ? "scan" : tampilManual ? "manual" : null,
-  );
-  const refScan = useRef<HTMLDivElement | null>(null);
-  const refManual = useRef<HTMLDivElement | null>(null);
 
   const detail = useQuery({
     queryKey: ["eventDetail", acaraId],
     queryFn: () => api.getEventDetail({ id: acaraId }),
   });
 
-  // Saat panel scan/manual dibuka, panelnya dirender jauh di bawah tombol
-  // (setelah seksi undangan dan form ubah acara). Tanpa scroll, layar
-  // tidak bergerak sama sekali dan tombol terlihat tidak berfungsi.
-  // Scroll otomatis ke panel yang baru dibuka, termasuk saat dibuka dari
-  // awal (tombol "+" / dashboard) setelah data acara selesai dimuat.
-  // Penutupan panel tidak memicu scroll balik.
+  // Panel scan/manual dirender jauh di bawah tombol; tanpa scroll, layar
+  // tidak bergerak dan tombol terlihat tidak berfungsi.
+  const gulirKePanel = (id: string) =>
+    window.setTimeout(
+      () =>
+        document
+          .getElementById(id)
+          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      60,
+    );
+  // Dibuka dari awal ("+"/dashboard): scroll sekali setelah data dimuat.
+  const sudahMuat = !detail.isPending;
   useEffect(() => {
-    if (detail.isPending || !detail.data) return;
-    const target =
-      panelTerakhirRef.current === "scan" && tampilScan
-        ? refScan.current
-        : panelTerakhirRef.current === "manual" && tampilManual
-          ? refManual.current
-          : null;
-    if (!target) return;
-    const timer = window.setTimeout(() => {
-      target.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 60);
-    return () => window.clearTimeout(timer);
-  }, [tampilScan, tampilManual, detail.isPending, detail.data]);
+    if (sudahMuat && (tampilScan || tampilManual))
+      gulirKePanel(tampilScan ? "panel-scan" : "panel-manual");
+    // Hanya saat muat: pembukaan lewat tombol ditangani handler-nya sendiri.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sudahMuat]);
 
   const hapusAcara = useMutation({
     mutationFn: (id: number) => api.deleteEvent({ id }),
@@ -709,9 +700,9 @@ export function DetailAcara({
             if (tampilScan && drafDibukaId === null) {
               setTampilScan(false);
             } else {
-              panelTerakhirRef.current = "scan";
               setDrafDibukaId(null);
               setTampilScan(true);
+              gulirKePanel("panel-scan");
             }
           }}
           className="flex-1 rounded-lg bg-zamrud-gelap px-4 py-3 font-semibold text-di-atas-aksen"
@@ -721,7 +712,7 @@ export function DetailAcara({
         <button
           type="button"
           onClick={() => {
-            if (!tampilManual) panelTerakhirRef.current = "manual";
+            if (!tampilManual) gulirKePanel("panel-manual");
             setTampilManual(!tampilManual);
           }}
           className="flex-1 rounded-lg border-2 border-zamrud-gelap px-4 py-3 font-semibold text-zamrud-gelap"
@@ -845,9 +836,9 @@ export function DetailAcara({
                 <button
                   type="button"
                   onClick={() => {
-                    panelTerakhirRef.current = "scan";
                     setDrafDibukaId(dr.scanId);
                     setTampilScan(true);
+                    gulirKePanel("panel-scan");
                   }}
                   className="rounded-lg bg-zamrud-gelap px-3 py-2 text-sm font-semibold text-di-atas-aksen"
                 >
@@ -860,7 +851,7 @@ export function DetailAcara({
       )}
 
       {tampilScan && (
-        <div ref={refScan} className="mt-4 scroll-mt-20">
+        <div id="panel-scan" className="mt-4 scroll-mt-20">
           <ScanFlow
             key={drafDibukaId ?? "baru"}
             acaraId={acaraId}
@@ -881,7 +872,7 @@ export function DetailAcara({
       )}
 
       {tampilManual && (
-        <div ref={refManual} className="mt-4 scroll-mt-20">
+        <div id="panel-manual" className="mt-4 scroll-mt-20">
           <FormulirManual acaraId={acaraId} onTersimpan={segarkan} />
         </div>
       )}
