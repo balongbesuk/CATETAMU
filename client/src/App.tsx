@@ -240,7 +240,7 @@ function Dashboard({
         />
         <button
           type="submit"
-          className="rounded-xl bg-zamrud-gelap px-5 py-3 font-semibold text-white dark:text-[#10240f]"
+          className="rounded-xl bg-zamrud-gelap px-5 py-3 font-semibold text-di-atas-aksen"
         >
           Cari
         </button>
@@ -251,7 +251,7 @@ function Dashboard({
           type="button"
           disabled={!acaraUtama}
           onClick={() => acaraUtama && onAksiCepat(acaraUtama.id, "scan")}
-          className="rounded-xl bg-zamrud-gelap px-4 py-4 text-lg font-bold text-white disabled:opacity-40 dark:text-[#10240f]"
+          className="rounded-xl bg-zamrud-gelap px-4 py-4 text-lg font-bold text-di-atas-aksen disabled:opacity-40"
         >
           Pindai Foto
         </button>
@@ -289,7 +289,7 @@ function Dashboard({
                 : "border-garis bg-lembar"
             }`}
           >
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-zamrud-gelap text-white dark:text-[#10240f]">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-zamrud-gelap text-di-atas-aksen">
               {k.ikon}
             </span>
             <p className="mt-2 text-sm text-redup">{k.label}</p>
@@ -323,7 +323,7 @@ function Dashboard({
       {d.drafScan.length > 0 && (
         <section
           aria-label="Draf scan belum dikonfirmasi"
-          className="mt-5 rounded-xl border border-emas/60 bg-[#fdf6e9] p-4 dark:bg-[#2a2113]"
+          className="mt-5 rounded-xl border border-emas/60 bg-emas-lembut p-4"
         >
           <h2 className="font-serif text-xl font-bold">
             Draf Scan Belum Dikonfirmasi
@@ -341,7 +341,7 @@ function Dashboard({
                 <button
                   type="button"
                   onClick={() => onBukaDraf(dr.acaraId, dr.scanId)}
-                  className="rounded-lg bg-zamrud-gelap px-3 py-2 text-sm font-semibold text-white dark:text-[#10240f]"
+                  className="rounded-lg bg-zamrud-gelap px-3 py-2 text-sm font-semibold text-di-atas-aksen"
                 >
                   Lanjutkan periksa
                 </button>
@@ -365,7 +365,7 @@ function Dashboard({
                 className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                   sisaUtama.sudahLewat
                     ? "bg-paper text-redup"
-                    : "bg-zamrud-gelap text-white dark:text-[#10240f]"
+                    : "bg-zamrud-gelap text-di-atas-aksen"
                 }`}
               >
                 {sisaUtama.sudahLewat ? "Selesai" : "Aktif"}
@@ -449,7 +449,7 @@ function Dashboard({
                 onClick={() =>
                   acaraUtama && onAksiCepat(acaraUtama.id, "manual")
                 }
-                className="flex items-center gap-1.5 rounded-lg bg-zamrud-gelap px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40 dark:text-[#10240f]"
+                className="flex items-center gap-1.5 rounded-lg bg-zamrud-gelap px-3 py-1.5 text-sm font-semibold text-di-atas-aksen disabled:opacity-40"
               >
                 <PenLine className="h-4 w-4" /> Tambah Manual
               </button>
@@ -526,7 +526,7 @@ function Dashboard({
         <button
           type="button"
           onClick={onBuatAcara}
-          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white dark:text-[#10240f]"
+          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen"
         >
           + Acara Baru
         </button>
@@ -568,7 +568,7 @@ function Dashboard({
                 <button
                   type="button"
                   onClick={() => onBukaDibantu(k.keluargaId, k.acaraId)}
-                  className="rounded-lg bg-zamrud-gelap px-3 py-2 text-sm font-semibold text-white dark:text-[#10240f]"
+                  className="rounded-lg bg-zamrud-gelap px-3 py-2 text-sm font-semibold text-di-atas-aksen"
                 >
                   Buka acara
                 </button>
@@ -604,7 +604,7 @@ function HalamanAcara({
           <button
             type="button"
             onClick={() => setTampilForm(true)}
-            className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white dark:text-[#10240f]"
+            className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen"
           >
             + Acara Baru
           </button>
@@ -1098,7 +1098,7 @@ export function App() {
                     onClick={() => pilihBagianPemilik(m.id)}
                     className={`rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap ${
                       menuPemilikAktif(m.id) && !detail
-                        ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
+                        ? "bg-zamrud-gelap text-di-atas-aksen"
                         : "text-tinta"
                     }`}
                   >
@@ -1113,7 +1113,7 @@ export function App() {
                     onClick={() => pilihTab(m.id)}
                     className={`rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap ${
                       tab === m.id && !detail
-                        ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
+                        ? "bg-zamrud-gelap text-di-atas-aksen"
                         : "text-tinta"
                     }`}
                   >
@@ -1226,7 +1226,7 @@ export function App() {
                   onClick={() => pilihBagianPemilik(m.id)}
                   className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[11px] leading-tight font-semibold whitespace-nowrap ${
                     menuPemilikAktif(m.id) && !detail
-                      ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
+                      ? "bg-zamrud-gelap text-di-atas-aksen"
                       : "text-tinta"
                   }`}
                 >
@@ -1243,7 +1243,7 @@ export function App() {
                   onClick={() => pilihTab(m.id)}
                   className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[11px] leading-tight font-semibold whitespace-nowrap ${
                     tab === m.id && !detail
-                      ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
+                      ? "bg-zamrud-gelap text-di-atas-aksen"
                       : "text-tinta"
                   }`}
                 >
@@ -1258,7 +1258,7 @@ export function App() {
                 aria-label="Tambah: Pindai Foto atau Tambah Manual"
                 aria-expanded={tampilAksiTambah}
                 onClick={() => setTampilAksiTambah((v) => !v)}
-                className="mt-1 flex h-14 w-14 shrink-0 -translate-y-4 items-center justify-center rounded-full bg-zamrud-gelap text-white shadow-lg ring-4 ring-paper dark:text-[#10240f]"
+                className="mt-1 flex h-14 w-14 shrink-0 -translate-y-4 items-center justify-center rounded-full bg-zamrud-gelap text-di-atas-aksen shadow-lg ring-4 ring-paper"
               >
                 {tampilAksiTambah ? (
                   <X className="h-6 w-6" />
@@ -1278,7 +1278,7 @@ export function App() {
                 onClick={() => pilihTab(m.id)}
                 className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[11px] leading-tight font-semibold whitespace-nowrap ${
                   tab === m.id && !detail
-                    ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
+                    ? "bg-zamrud-gelap text-di-atas-aksen"
                     : "text-tinta"
                 }`}
               >
@@ -1313,7 +1313,7 @@ export function App() {
                 type="button"
                 disabled={!acaraSamping}
                 onClick={() => pilihAksiTambah("scan")}
-                className="flex min-h-11 items-center gap-3 rounded-xl bg-zamrud-gelap px-3 py-3 text-left font-semibold text-white disabled:opacity-40 dark:text-[#10240f]"
+                className="flex min-h-11 items-center gap-3 rounded-xl bg-zamrud-gelap px-3 py-3 text-left font-semibold text-di-atas-aksen disabled:opacity-40"
               >
                 <ScanLine className="h-5 w-5 shrink-0" />
                 Pindai Foto

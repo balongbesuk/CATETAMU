@@ -432,7 +432,7 @@ export function ScanFlow({
         <button
           type="button"
           onClick={() => onSelesai(infoDilewati.tersimpan)}
-          className="mt-4 w-full rounded-lg bg-zamrud-gelap px-4 py-3 text-base font-semibold text-white dark:text-[#10240f]"
+          className="mt-4 w-full rounded-lg bg-zamrud-gelap px-4 py-3 text-base font-semibold text-di-atas-aksen"
         >
           Selesai
         </button>
@@ -503,7 +503,7 @@ export function ScanFlow({
           <button
             type="button"
             onClick={() => inputFileRef.current?.click()}
-            className="mt-3 w-full rounded-lg bg-zamrud-gelap px-4 py-3 text-base font-semibold text-white dark:text-[#10240f]"
+            className="mt-3 w-full rounded-lg bg-zamrud-gelap px-4 py-3 text-base font-semibold text-di-atas-aksen"
           >
             Ambil / Pilih Foto
           </button>
@@ -511,7 +511,7 @@ export function ScanFlow({
           {fotoSama && (
             <div
               role="alert"
-              className="mt-3 rounded-lg border border-emas/60 bg-[#fdf6e9] p-3 dark:bg-[#2a2113]"
+              className="mt-3 rounded-lg border border-emas/60 bg-emas-lembut p-3"
             >
               <p className="font-semibold">
                 Foto ini sudah pernah dipindai.
@@ -537,7 +537,7 @@ export function ScanFlow({
                     setFase("proses");
                     scanMutation.mutate({ file: f, abaikanFotoSama: true });
                   }}
-                  className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+                  className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
                 >
                   Tetap pindai foto ini
                 </button>
@@ -578,7 +578,7 @@ export function ScanFlow({
           {fotoSamaDilewati && fotoSama && (
             <p
               role="alert"
-              className="mt-3 rounded-lg border border-emas/60 bg-[#fdf6e9] p-3 text-sm leading-relaxed dark:bg-[#2a2113]"
+              className="mt-3 rounded-lg border border-emas/60 bg-emas-lembut p-3 text-sm leading-relaxed"
             >
               Foto ini sama persis dengan foto yang sudah pernah dipindai
               untuk acara <strong>{fotoSama.acaraNama}</strong>
@@ -592,7 +592,7 @@ export function ScanFlow({
           {isiSama && !isiSamaDiabaikan && (
             <div
               role="alert"
-              className="mt-3 rounded-lg border-2 border-emas bg-[#fdf6e9] p-3 dark:bg-[#2a2113]"
+              className="mt-3 rounded-lg border-2 border-emas bg-emas-lembut p-3"
             >
               <p className="font-semibold">
                 Isi halaman ini sepertinya sudah pernah di-upload.
@@ -630,7 +630,7 @@ export function ScanFlow({
                   type="button"
                   disabled={buangMutation.isPending}
                   onClick={() => scanId !== null && buangMutation.mutate(scanId)}
-                  className="rounded-lg bg-bahaya px-4 py-2 font-semibold text-white disabled:opacity-50"
+                  className="rounded-lg bg-bahaya px-4 py-2 font-semibold text-di-atas-bahaya disabled:opacity-50"
                 >
                   Buang draf ini
                 </button>
@@ -652,7 +652,7 @@ export function ScanFlow({
             />
           )}
           {drafLamaKosong && (
-            <div className="mt-4 rounded-lg border border-emas/60 bg-[#fdf6e9] p-3 dark:bg-[#2a2113]">
+            <div className="mt-4 rounded-lg border border-emas/60 bg-emas-lembut p-3">
               <p className="text-sm leading-relaxed">
                 Draf ini dibuat sebelum baris hasil scan tersimpan di server,
                 jadi {jumlahTercatat} baris bacaannya belum ikut tersimpan.
@@ -664,7 +664,7 @@ export function ScanFlow({
                 type="button"
                 onClick={() => bacaUlangMutation.mutate()}
                 disabled={bacaUlangMutation.isPending}
-                className="mt-2 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+                className="mt-2 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
               >
                 {bacaUlangMutation.isPending
                   ? "Sedang membaca ulang…"
@@ -685,7 +685,7 @@ export function ScanFlow({
             baris.filter((b) => !b.yakin).length > 0 && (
               <div
                 role="status"
-                className="mt-4 flex items-start gap-2 rounded-lg border border-emas bg-[#fdf6e9] p-3 dark:bg-[#2a2113]"
+                className="mt-4 flex items-start gap-2 rounded-lg border border-emas bg-emas-lembut p-3"
               >
                 <TriangleAlert
                   className="mt-0.5 h-5 w-5 shrink-0 text-emas"
@@ -711,7 +711,7 @@ export function ScanFlow({
               <div
                 key={idx}
                 className={`rounded-lg border p-3 ${
-                  b.yakin ? "border-garis" : "border-emas bg-[#fdf6e9] dark:bg-[#2a2113]"
+                  b.yakin ? "border-garis" : "border-emas bg-emas-lembut"
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -825,7 +825,7 @@ export function ScanFlow({
           {peringatanDuplikat && (
             <div
               role="alert"
-              className="mt-4 rounded-lg border border-emas/60 bg-[#fdf6e9] p-3 dark:bg-[#2a2113]"
+              className="mt-4 rounded-lg border border-emas/60 bg-emas-lembut p-3"
             >
               <p className="font-semibold">
                 Ada baris yang sepertinya sudah tersimpan
@@ -872,7 +872,7 @@ export function ScanFlow({
                       indeksLewati(peringatanDuplikat.duplikat),
                     )
                   }
-                  className="rounded-lg bg-zamrud-gelap px-4 py-3 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+                  className="rounded-lg bg-zamrud-gelap px-4 py-3 font-semibold text-di-atas-aksen disabled:opacity-50"
                 >
                   Lewati baris yang sudah ada, simpan sisanya
                 </button>
@@ -904,7 +904,7 @@ export function ScanFlow({
               disabled={
                 konfirmasiMutation.isPending || cekDuplikatMutation.isPending
               }
-              className="flex-1 rounded-lg bg-zamrud-gelap px-4 py-3 text-base font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+              className="flex-1 rounded-lg bg-zamrud-gelap px-4 py-3 text-base font-semibold text-di-atas-aksen disabled:opacity-50"
             >
               {konfirmasiMutation.isPending
                 ? "Menyimpan…"

@@ -130,7 +130,7 @@ function KartuTiket({
       {!untukPemilik && tiket.persetujuan === "diminta" && (
         <div
           role="alert"
-          className="mt-3 rounded-lg border border-emas/60 bg-[#fdf6e9] p-3 dark:bg-[#2a2113]"
+          className="mt-3 rounded-lg border border-emas/60 bg-emas-lembut p-3"
         >
           <p className="text-sm leading-relaxed">
             Pemilik aplikasi meminta persetujuanmu untuk melihat isi data
@@ -146,7 +146,7 @@ function KartuTiket({
               onClick={() =>
                 jawabIzin.mutate({ tiketId: tiket.id, setuju: true })
               }
-              className="rounded-lg bg-zamrud-gelap px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+              className="rounded-lg bg-zamrud-gelap px-4 py-2 text-sm font-semibold text-di-atas-aksen disabled:opacity-50"
             >
               Setujui
             </button>
@@ -216,7 +216,7 @@ function KartuTiket({
                 type="button"
                 disabled={lihatData.isPending}
                 onClick={() => lihatData.mutate({ tiketId: tiket.id })}
-                className="rounded-lg bg-zamrud-gelap px-3 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+                className="rounded-lg bg-zamrud-gelap px-3 py-2 text-sm font-semibold text-di-atas-aksen disabled:opacity-50"
               >
                 Lihat data keluarga (akses disetujui s.d.{" "}
                 {tiket.aksesBerakhirPada
@@ -280,7 +280,7 @@ function KartuTiket({
         <button
           type="submit"
           disabled={balas.isPending}
-          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
         >
           Balas
         </button>
@@ -445,7 +445,7 @@ export function SeksiBantuanPengguna() {
         <button
           type="submit"
           disabled={buat.isPending}
-          className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+          className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
         >
           Kirim Tiket
         </button>

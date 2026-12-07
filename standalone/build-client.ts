@@ -16,6 +16,7 @@ import {
 import { join } from "node:path";
 import tailwindPlugin from "bun-plugin-tailwind";
 import { DIR_MANDIRI, siapkanSemua } from "./setup.mjs";
+import { buatIkon } from "./pwa/buat-ikon.mjs";
 
 siapkanSemua();
 
@@ -55,6 +56,23 @@ const indexHtml = readFileSync(join(DIR_MANDIRI, "index.html"), "utf8")
   .replace("./main.css", `./${cssUtama}`)
   .replace("./main.js", `./${jsUtama}`);
 writeFileSync(join(dirPublic, "index.html"), indexHtml);
+
+// Berkas PWA (manifest, service worker, ikon) disalin apa adanya ke
+// public/ supaya disajikan server mandiri bersama bundle. Service
+// worker sengaja tidak di-hash: peramban memeriksanya di /sw.js.
+// Ikon PNG dibuat ulang saat build (buat-ikon.mjs) karena berkas
+// biner tidak bisa di-push lewat konektor GitHub (hanya teks UTF-8).
+buatIkon(dirPublic);
+for (const berkasPwa of [
+  "manifest.webmanifest",
+  "sw.js",
+  "ikon-daun.svg",
+]) {
+  copyFileSync(
+    join(DIR_MANDIRI, "pwa", berkasPwa),
+    join(dirPublic, berkasPwa),
+  );
+}
 console.log(
   `Klien mandiri ter-bundel ke public/ (${hasil.outputs.length} berkas): ${jsUtama}, ${cssUtama}.`,
 );

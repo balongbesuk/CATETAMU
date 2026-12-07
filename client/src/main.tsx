@@ -11,6 +11,15 @@ import "./theme.css";
 // mengikuti preferensi sistem.
 terapkanTema();
 
+// Daftarkan service worker PWA bila tersedia (server mandiri).
+// Gagal diam-diam bila /sw.js tidak ada (mis. prototipe Muse) —
+// aplikasi tetap jalan normal tanpa PWA.
+if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+
 const rootEl = document.querySelector<HTMLElement>("[data-generated-space-root]");
 if (!rootEl) {
   throw new Error("missing generated space root element");

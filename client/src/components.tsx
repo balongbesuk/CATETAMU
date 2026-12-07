@@ -1,5 +1,5 @@
 import { Leaf, Moon, Sun } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { ApiResponse } from "./api";
 import type { api } from "./api";
 import { bukaModePemilik, formatRupiah, formatTanggal } from "./lib";
@@ -11,7 +11,7 @@ export function LogoCatetamu({ ringkas = false }: { ringkas?: boolean }) {
     <span className="flex items-center gap-2.5">
       <span
         aria-hidden="true"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-zamrud-gelap text-white dark:text-[#10240f]"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-zamrud-gelap text-di-atas-aksen"
       >
         <Leaf className="h-6 w-6" strokeWidth={2.2} />
       </span>
@@ -30,8 +30,8 @@ export function LogoCatetamu({ ringkas = false }: { ringkas?: boolean }) {
 const WARNA_AVATAR = [
   "bg-zamrud-lembut text-zamrud-gelap",
   "bg-emas-lembut text-emas",
-  "bg-[#e3e9f7] text-[#34518f] dark:bg-[#232c42] dark:text-[#a9bde8]",
-  "bg-[#f7e3e3] text-[#8f3434] dark:bg-[#3a2323] dark:text-[#e8a9a9]",
+  "bg-avatar-biru-latar text-avatar-biru-teks",
+  "bg-avatar-merah-latar text-avatar-merah-teks",
 ];
 
 /** Lingkaran inisial nama ala mockup dashboard (maks. 2 huruf). */
@@ -83,7 +83,7 @@ export function PilihanKandidat({
 }) {
   if (kandidat.length === 0) return null;
   return (
-    <fieldset className="mt-2 rounded-lg border border-emas/50 bg-[#fdf6e9] p-3 dark:bg-[#2a2113]">
+    <fieldset className="mt-2 rounded-lg border border-emas/50 bg-emas-lembut p-3">
       <legend className="px-1 text-sm font-semibold text-emas">
         Mirip dengan data yang sudah ada
       </legend>
@@ -163,9 +163,25 @@ export function PesanGagal({ pesan }: { pesan: string }) {
   );
 }
 
-/** Tombol ganti tema terang/gelap. Pilihan tersimpan di perangkat ini. */
-export function TombolTema({ ringkas = false }: { ringkas?: boolean }) {
+/** Tombol ganti tema terang/gelap. Pilihan tersimpan di perangkat ini.
+ * `ringkas`: ikon + label pendek "Tema". `ikonSaja`: hanya ikon
+ * (untuk header yang sempit, mis. header landing di ponsel). */
+export function TombolTema({
+  ringkas = false,
+  ikonSaja = false,
+}: {
+  ringkas?: boolean;
+  ikonSaja?: boolean;
+}) {
   const [tema, setTema] = useState<Tema>(() => temaSaatIni());
+  useEffect(() => {
+    const perbarui = (e: Event) => {
+      const berikut = (e as CustomEvent<Tema>).detail;
+      if (berikut === "terang" || berikut === "gelap") setTema(berikut);
+    };
+    window.addEventListener("catetamu:tema", perbarui);
+    return () => window.removeEventListener("catetamu:tema", perbarui);
+  }, []);
   return (
     <button
       type="button"
@@ -177,9 +193,11 @@ export function TombolTema({ ringkas = false }: { ringkas?: boolean }) {
         tema === "gelap" ? "Ganti ke tampilan terang" : "Ganti ke tampilan gelap"
       }
       className={
-        ringkas
-          ? "flex items-center justify-center rounded-lg px-3 py-2 text-sm font-semibold text-tinta hover:bg-paper"
-          : "flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium text-tinta hover:bg-paper"
+        ikonSaja
+          ? "flex shrink-0 items-center justify-center rounded-lg px-2.5 py-2 text-tinta hover:bg-paper"
+          : ringkas
+            ? "flex items-center justify-center rounded-lg px-3 py-2 text-sm font-semibold text-tinta hover:bg-paper"
+            : "flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium text-tinta hover:bg-paper"
       }
     >
       {tema === "gelap" ? (
@@ -187,7 +205,12 @@ export function TombolTema({ ringkas = false }: { ringkas?: boolean }) {
       ) : (
         <Moon className="h-5 w-5" />
       )}
-      {ringkas ? "Tema" : tema === "gelap" ? "Tampilan terang" : "Tampilan gelap"}
+      {!ikonSaja &&
+        (ringkas
+          ? "Tema"
+          : tema === "gelap"
+            ? "Tampilan terang"
+            : "Tampilan gelap")}
     </button>
   );
 }
@@ -229,7 +252,7 @@ export function FormulirKunciPemilik() {
       {galat && <PesanGagal pesan={galat} />}
       <button
         type="submit"
-        className="mt-2 w-full rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white dark:text-[#10240f]"
+        className="mt-2 w-full rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen"
       >
         Buka Panel Pemilik
       </button>

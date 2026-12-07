@@ -134,8 +134,8 @@ function BarisKeluarga({ item }: { item: KeluargaItem }) {
         <span
           className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
             item.status === "aktif"
-              ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
-              : "bg-[#fdecec] text-bahaya dark:bg-[#2b1512]"
+              ? "bg-zamrud-gelap text-di-atas-aksen"
+              : "bg-bahaya-lembut text-bahaya"
           }`}
         >
           {item.status === "aktif" ? "Aktif" : "Dinonaktifkan"}
@@ -194,7 +194,7 @@ function BarisKeluarga({ item }: { item: KeluargaItem }) {
                 alasan: alasan.trim(),
               });
             }}
-            className="rounded-lg bg-zamrud-gelap px-3 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+            className="rounded-lg bg-zamrud-gelap px-3 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
           >
             Aktifkan kembali
           </button>
@@ -554,7 +554,7 @@ function PengumumanPemilik({
         <button
           type="submit"
           disabled={buat.isPending}
-          className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+          className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
         >
           Terbitkan Pengumuman
         </button>

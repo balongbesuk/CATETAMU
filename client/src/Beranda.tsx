@@ -139,12 +139,13 @@ export function HalamanDepan({
               </button>
             ))}
           </nav>
-          <div className="order-2 ml-auto flex gap-2 sm:order-3 sm:ml-0">
+          <div className="order-2 ml-auto flex items-center gap-1 sm:order-3 sm:ml-0 sm:gap-2">
+            <TombolTema ikonSaja />
             {sudahMasuk ? (
               <button
                 type="button"
                 onClick={onBukaDashboard}
-                className="rounded-xl bg-zamrud-gelap px-5 py-2.5 font-semibold text-white dark:text-[#10240f]"
+                className="rounded-xl bg-zamrud-gelap px-3 py-2.5 font-semibold text-di-atas-aksen sm:px-5"
               >
                 Buka Dashboard
               </button>
@@ -153,14 +154,14 @@ export function HalamanDepan({
                 <button
                   type="button"
                   onClick={onMasuk}
-                  className="rounded-xl border-2 border-zamrud-gelap px-5 py-2 font-semibold text-zamrud-gelap"
+                  className="rounded-xl border-2 border-zamrud-gelap px-3 py-2 font-semibold text-zamrud-gelap sm:px-5"
                 >
                   Masuk
                 </button>
                 <button
                   type="button"
                   onClick={onDaftar}
-                  className="rounded-xl bg-zamrud-gelap px-5 py-2 font-semibold text-white dark:text-[#10240f]"
+                  className="rounded-xl bg-zamrud-gelap px-3 py-2 font-semibold text-di-atas-aksen sm:px-5"
                 >
                   Daftar
                 </button>
@@ -186,7 +187,7 @@ export function HalamanDepan({
               <button
                 type="button"
                 onClick={sudahMasuk ? onBukaDashboard : onDaftar}
-                className="flex items-center gap-2 rounded-xl bg-zamrud-gelap px-6 py-3.5 text-lg font-bold text-white dark:text-[#10240f]"
+                className="flex items-center gap-2 rounded-xl bg-zamrud-gelap px-6 py-3.5 text-lg font-bold text-di-atas-aksen"
               >
                 <ArrowRight className="h-5 w-5" />
                 {sudahMasuk ? "Buka Dashboard" : "Mulai Gratis"}
@@ -221,7 +222,7 @@ export function HalamanDepan({
             <div className="mx-auto max-w-sm rounded-2xl border border-garis bg-lembar p-5 shadow-lg">
               <div className="flex flex-col items-center gap-2 rounded-xl bg-zamrud-lembut/60 px-4 py-5">
                 <Camera className="h-9 w-9 text-zamrud-gelap" />
-                <span className="rounded-full bg-zamrud-gelap px-3 py-1 text-xs font-semibold text-white dark:text-[#10240f]">
+                <span className="rounded-full bg-zamrud-gelap px-3 py-1 text-xs font-semibold text-di-atas-aksen">
                   Pindai Foto Buku Tamu
                 </span>
               </div>
@@ -298,7 +299,7 @@ export function HalamanDepan({
               <button
                 type="button"
                 onClick={sudahMasuk ? onBukaDashboard : onDaftar}
-                className="mt-4 w-full rounded-xl bg-zamrud-gelap px-4 py-2.5 font-semibold text-white dark:text-[#10240f]"
+                className="mt-4 w-full rounded-xl bg-zamrud-gelap px-4 py-2.5 font-semibold text-di-atas-aksen"
               >
                 {sudahMasuk ? "Buka Dashboard" : "Mulai Gratis"}
               </button>
@@ -322,7 +323,7 @@ export function HalamanDepan({
                 <button
                   type="button"
                   onClick={onBukaPembelian}
-                  className="mt-4 w-full rounded-xl bg-zamrud-gelap px-4 py-2.5 font-semibold text-white dark:text-[#10240f]"
+                  className="mt-4 w-full rounded-xl bg-zamrud-gelap px-4 py-2.5 font-semibold text-di-atas-aksen"
                 >
                   Pilih paket ini
                 </button>
@@ -530,7 +531,7 @@ export function HalamanMasuk({
                   simpanSudahMasuk();
                   onBerhasil();
                 }}
-                className="mt-4 w-full rounded-xl bg-zamrud-gelap px-4 py-3.5 text-lg font-bold text-white dark:text-[#10240f]"
+                className="mt-4 w-full rounded-xl bg-zamrud-gelap px-4 py-3.5 text-lg font-bold text-di-atas-aksen"
               >
                 Buka Dashboard
               </button>
@@ -567,7 +568,7 @@ export function HalamanMasuk({
                     }}
                     className={`rounded-lg px-4 py-2.5 font-semibold ${
                       mode === m
-                        ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
+                        ? "bg-zamrud-gelap text-di-atas-aksen"
                         : "text-tinta"
                     }`}
                   >
@@ -636,7 +637,7 @@ export function HalamanMasuk({
                 <button
                   type="submit"
                   disabled={masuk.isPending || daftar.isPending}
-                  className="mt-5 w-full rounded-xl bg-zamrud-gelap px-4 py-3.5 text-lg font-bold text-white disabled:opacity-50 dark:text-[#10240f]"
+                  className="mt-5 w-full rounded-xl bg-zamrud-gelap px-4 py-3.5 text-lg font-bold text-di-atas-aksen disabled:opacity-50"
                 >
                   {mode === "masuk" ? "Masuk" : "Daftar & Masuk"}
                 </button>

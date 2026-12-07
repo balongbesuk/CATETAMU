@@ -183,6 +183,11 @@ export function gantiTema(): Tema {
     // Abaikan: tema hanya berlaku selama halaman dibuka.
   }
   terapkanTema(berikut);
+  // Beri tahu semua TombolTema yang sedang tampil supaya ikonnya ikut
+  // berubah (ada beberapa instance di halaman yang berbeda-beda).
+  window.dispatchEvent(
+    new CustomEvent("catetamu:tema", { detail: berikut }),
+  );
   return berikut;
 }
 

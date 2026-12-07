@@ -38,6 +38,19 @@
   --color-emas: var(--gold);
   --color-emas-lembut: var(--gold-soft);
   --color-bahaya: var(--danger);
+  --color-bahaya-lembut: var(--danger-soft);
+  /* Teks di atas latar aksen / bahaya. Jangan pakai `text-white`
+     + `dark:text-[#...]` lagi: satu token ini sudah memilih warna
+     yang kontras di kedua tema (putih di atas zamrud gelap terang,
+     tinta gelap di atas zamrud terang gelap). */
+  --color-di-atas-aksen: var(--on-accent);
+  --color-di-atas-bahaya: var(--on-danger);
+  /* Warna avatar inisial (biru/merah) — dulunya hex hardcode di
+     components.tsx; kini token supaya ikut tema gelap. */
+  --color-avatar-biru-latar: var(--avatar-biru-latar);
+  --color-avatar-biru-teks: var(--avatar-biru-teks);
+  --color-avatar-merah-latar: var(--avatar-merah-latar);
+  --color-avatar-merah-teks: var(--avatar-merah-teks);
 }
 
 :root {
@@ -50,9 +63,16 @@
   --accent: #166534;
   --accent-strong: #14532d;
   --accent-soft: #dcefe0;
-  --gold: #b45309;
+  --gold: #92400e;
   --gold-soft: #fdf0d5;
   --danger: #b91c1c;
+  --danger-soft: #fdecec;
+  --on-accent: #ffffff;
+  --on-danger: #ffffff;
+  --avatar-biru-latar: #e3e9f7;
+  --avatar-biru-teks: #34518f;
+  --avatar-merah-latar: #f7e3e3;
+  --avatar-merah-teks: #8f3434;
   --radius: 10px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface);
@@ -77,6 +97,13 @@
   --gold: #f0a13c;
   --gold-soft: #33270f;
   --danger: #f87171;
+  --danger-soft: #2b1512;
+  --on-accent: #10240f;
+  --on-danger: #2b1512;
+  --avatar-biru-latar: #232c42;
+  --avatar-biru-teks: #a9bde8;
+  --avatar-merah-latar: #3a2323;
+  --avatar-merah-teks: #e8a9a9;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -93,6 +120,13 @@
     --gold: #f0a13c;
     --gold-soft: #33270f;
     --danger: #f87171;
+    --danger-soft: #2b1512;
+    --on-accent: #10240f;
+    --on-danger: #2b1512;
+    --avatar-biru-latar: #232c42;
+    --avatar-biru-teks: #a9bde8;
+    --avatar-merah-latar: #3a2323;
+    --avatar-merah-teks: #e8a9a9;
   }
 }
 

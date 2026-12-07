@@ -163,7 +163,7 @@ export function FormulirAcara({
         <button
           type="submit"
           disabled={buat.isPending || ubah.isPending}
-          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
         >
           Simpan Acara
         </button>
@@ -375,7 +375,7 @@ function BarisCatatan({
             });
           }}
           disabled={simpan.isPending}
-          className="rounded-lg bg-zamrud-gelap px-3 py-2 text-sm font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+          className="rounded-lg bg-zamrud-gelap px-3 py-2 text-sm font-semibold text-di-atas-aksen disabled:opacity-50"
         >
           Simpan perubahan
         </button>
@@ -544,7 +544,7 @@ function FormulirManual({
       <button
         type="submit"
         disabled={simpan.isPending || cekCocok.isPending}
-        className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+        className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
       >
         {kandidat !== null ? "Simpan dengan pilihan di atas" : "Simpan"}
       </button>
@@ -685,7 +685,7 @@ export function DetailAcara({
               setTampilScan(true);
             }
           }}
-          className="flex-1 rounded-lg bg-zamrud-gelap px-4 py-3 font-semibold text-white dark:text-[#10240f]"
+          className="flex-1 rounded-lg bg-zamrud-gelap px-4 py-3 font-semibold text-di-atas-aksen"
         >
           Pindai Foto
         </button>
@@ -795,7 +795,7 @@ export function DetailAcara({
       {drafScan.length > 0 && (
         <section
           aria-label="Draf scan belum dikonfirmasi"
-          className="mt-4 rounded-xl border border-emas/60 bg-[#fdf6e9] p-4 dark:bg-[#2a2113]"
+          className="mt-4 rounded-xl border border-emas/60 bg-emas-lembut p-4"
         >
           <h3 className="font-serif text-lg font-bold">
             Draf Scan Belum Dikonfirmasi
@@ -816,7 +816,7 @@ export function DetailAcara({
                     setDrafDibukaId(dr.scanId);
                     setTampilScan(true);
                   }}
-                  className="rounded-lg bg-zamrud-gelap px-3 py-2 text-sm font-semibold text-white dark:text-[#10240f]"
+                  className="rounded-lg bg-zamrud-gelap px-3 py-2 text-sm font-semibold text-di-atas-aksen"
                 >
                   Lanjutkan periksa
                 </button>

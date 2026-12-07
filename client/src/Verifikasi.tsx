@@ -34,11 +34,11 @@ const LABEL_STATUS: Record<Permintaan["status"], string> = {
 export function ChipStatus({ status }: { status: Permintaan["status"] }) {
   const warna =
     status === "disetujui"
-      ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
+      ? "bg-zamrud-gelap text-di-atas-aksen"
       : status === "menunggu"
-        ? "bg-[#fdf6e9] text-emas dark:bg-[#2a2113]"
+        ? "bg-emas-lembut text-emas"
         : status === "ditolak"
-          ? "bg-[#fdecec] text-bahaya dark:bg-[#2b1512]"
+          ? "bg-bahaya-lembut text-bahaya"
           : "bg-paper text-redup";
   return (
     <span
@@ -150,7 +150,7 @@ export function BarisVerifikasi({
           type="button"
           disabled={setujui.isPending || tolak.isPending}
           onClick={klikSetujui}
-          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
         >
           Setujui & Aktifkan
         </button>

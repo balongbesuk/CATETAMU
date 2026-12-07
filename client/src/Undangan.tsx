@@ -259,7 +259,7 @@ function FormulirKodeUndangan({
         />
         <button
           type="submit"
-          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white dark:text-[#10240f]"
+          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen"
         >
           Buka
         </button>
@@ -451,7 +451,7 @@ function FormulirRsvp({
       <button
         type="submit"
         disabled={kirimRsvp.isPending}
-        className="mt-4 w-full rounded-lg bg-zamrud-gelap px-4 py-3 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+        className="mt-4 w-full rounded-lg bg-zamrud-gelap px-4 py-3 font-semibold text-di-atas-aksen disabled:opacity-50"
       >
         Kirim Konfirmasi
       </button>
@@ -576,7 +576,7 @@ function TombolSalinKode({ kode }: { kode: string }) {
       <button
         type="button"
         onClick={() => void salin()}
-        className="rounded-lg bg-zamrud-gelap px-3 py-2 text-sm font-semibold text-white dark:text-[#10240f]"
+        className="rounded-lg bg-zamrud-gelap px-3 py-2 text-sm font-semibold text-di-atas-aksen"
       >
         {tersalin ? "Tersalin" : "Salin Kode"}
       </button>
@@ -592,7 +592,7 @@ function TombolSalinKode({ kode }: { kode: string }) {
 function ChipRsvp({ status }: { status: StatusRsvp }) {
   const warna =
     status === "hadir"
-      ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
+      ? "bg-zamrud-gelap text-di-atas-aksen"
       : status === "tidak_hadir"
         ? "border border-bahaya text-bahaya"
         : status === "belum_pasti"
@@ -705,7 +705,7 @@ function BarisTamuUndangan({
           </button>
         </p>
       ) : tamu.saranCatatan ? (
-        <div className="mt-2 rounded-lg border border-emas/60 bg-[#fdf6e9] px-3 py-2 text-sm dark:bg-[#2a2113]">
+        <div className="mt-2 rounded-lg border border-emas/60 bg-emas-lembut px-3 py-2 text-sm">
           <p>
             Pencocokan nama pintar menemukan catatan yang mirip di buku
             tamu acara ini: <strong>{tamu.saranCatatan.nama}</strong>
@@ -724,7 +724,7 @@ function BarisTamuUndangan({
                 catatanId: tamu.saranCatatan?.catatanId ?? null,
               })
             }
-            className="mt-1 rounded-lg bg-zamrud-gelap px-3 py-1.5 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+            className="mt-1 rounded-lg bg-zamrud-gelap px-3 py-1.5 font-semibold text-di-atas-aksen disabled:opacity-50"
           >
             Tautkan ke catatan ini
           </button>
@@ -832,7 +832,7 @@ function BarisTamuUndangan({
                   rsvpStatus: rsvp,
                 })
               }
-              className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+              className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
             >
               Simpan
             </button>
@@ -987,7 +987,7 @@ function PilihDariTamuLama({
         onClick={() =>
           tambahMassal.mutate({ acaraId, orangIds: [...terpilih] })
         }
-        className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+        className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
       >
         Tambahkan {terpilih.size > 0 ? `${terpilih.size} ` : ""}tamu terpilih
       </button>
@@ -1342,7 +1342,7 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
         type="button"
         disabled={simpan.isPending}
         onClick={kirimSimpan}
-        className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2.5 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+        className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2.5 font-semibold text-di-atas-aksen disabled:opacity-50"
       >
         {undanganAda ? "Simpan Undangan" : "Buat Undangan"}
       </button>
@@ -1384,7 +1384,7 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
               <span
                 className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                   undanganAda.aktif
-                    ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
+                    ? "bg-zamrud-gelap text-di-atas-aksen"
                     : "border border-bahaya text-bahaya"
                 }`}
               >
@@ -1511,7 +1511,7 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
               <button
                 type="submit"
                 disabled={tambahTamu.isPending}
-                className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+                className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
               >
                 + Tamu
               </button>
@@ -1783,7 +1783,7 @@ export function TemplateUndanganPemilik() {
             type="button"
             disabled={simpan.isPending}
             onClick={kirim}
-            className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+            className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
           >
             Simpan Template & Batas
           </button>

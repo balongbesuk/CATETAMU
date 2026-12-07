@@ -214,7 +214,7 @@ function FormulirBeriPaket({
         type="button"
         onClick={kirim}
         disabled={beri.isPending}
-        className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+        className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
       >
         Berikan Paket
       </button>
@@ -360,7 +360,7 @@ function FormulirBeli({
           type="button"
           onClick={kirim}
           disabled={ajukan.isPending}
-          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
         >
           Kirim Pengajuan
         </button>
@@ -440,7 +440,7 @@ function BagianApiKey({
               kunci: kunciBaru.trim(),
             });
           }}
-          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
         >
           Simpan Key
         </button>
@@ -669,7 +669,7 @@ export function AturPaketPemilik() {
         type="button"
         onClick={kirimPengaturanPaket}
         disabled={simpanPaket.isPending}
-        className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+        className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
       >
         Simpan Pengaturan Paket
       </button>
@@ -866,7 +866,7 @@ export function HalamanPengaturan({
           </p>
         ) : (
           data.scanTerpakai >= data.batasScanGratis && (
-            <p className="mt-2 text-sm font-medium text-emas">
+            <p className="mt-2 text-sm font-semibold text-emas">
               Batas gratis tercapai — scan berikutnya memerlukan paket
               berbayar yang aktif. Tambah data manual, pencarian, rangkuman,
               dan ekspor tetap dapat dipakai, dan seluruh datamu tetap
@@ -950,7 +950,7 @@ export function HalamanPengaturan({
                   setSuksesBeli("");
                   setPaketDibeli(p);
                 }}
-                className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white dark:text-[#10240f]"
+                className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen"
               >
                 Beli Paket Ini
               </button>

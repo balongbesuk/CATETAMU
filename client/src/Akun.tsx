@@ -54,7 +54,7 @@ export function SeksiBukaUndanganTamu() {
         />
         <button
           type="submit"
-          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white dark:text-[#10240f]"
+          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen"
         >
           Buka Undangan
         </button>
@@ -87,7 +87,7 @@ export function BannerPengumuman() {
         <section
           key={p.id}
           aria-label={`Pengumuman: ${p.judul}`}
-          className="rounded-xl border border-zamrud-gelap/40 bg-[#eef6ee] p-4 dark:bg-[#16241a]"
+          className="rounded-xl border border-zamrud-gelap/40 bg-zamrud-lembut p-4"
         >
           <div className="flex items-start justify-between gap-3">
             <h2 className="font-serif text-lg font-bold">{p.judul}</h2>
@@ -126,7 +126,7 @@ function KartuUndangan({
       setPesanError(e instanceof Error ? e.message : "Keputusan gagal disimpan."),
   });
   return (
-    <div className="rounded-xl border border-emas/60 bg-[#fdf6e9] p-4 dark:bg-[#2a2113]">
+    <div className="rounded-xl border border-emas/60 bg-emas-lembut p-4">
       <p className="leading-relaxed">
         Anda terundang sebagai anggota keluarga{" "}
         <strong>{anggota.keluargaNama}</strong> untuk acara{" "}
@@ -146,7 +146,7 @@ function KartuUndangan({
           onClick={() =>
             putuskan.mutate({ anggotaId: anggota.anggotaId, keputusan: "gabung" })
           }
-          className="rounded-lg bg-zamrud-gelap px-5 py-2.5 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+          className="rounded-lg bg-zamrud-gelap px-5 py-2.5 font-semibold text-di-atas-aksen disabled:opacity-50"
         >
           Gabung
         </button>
@@ -318,7 +318,7 @@ export function HalamanAkun({
               onClick={() => setMode("masuk")}
               className={`rounded-lg px-4 py-2 font-semibold ${
                 mode === "masuk"
-                  ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
+                  ? "bg-zamrud-gelap text-di-atas-aksen"
                   : "border border-garis"
               }`}
             >
@@ -331,7 +331,7 @@ export function HalamanAkun({
               onClick={() => setMode("daftar")}
               className={`rounded-lg px-4 py-2 font-semibold ${
                 mode === "daftar"
-                  ? "bg-zamrud-gelap text-white dark:text-[#10240f]"
+                  ? "bg-zamrud-gelap text-di-atas-aksen"
                   : "border border-garis"
               }`}
             >
@@ -392,7 +392,7 @@ export function HalamanAkun({
             <button
               type="submit"
               disabled={masuk.isPending || daftar.isPending}
-              className="mt-4 w-full rounded-lg bg-zamrud-gelap px-4 py-3 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+              className="mt-4 w-full rounded-lg bg-zamrud-gelap px-4 py-3 font-semibold text-di-atas-aksen disabled:opacity-50"
             >
               {mode === "masuk" ? "Masuk" : "Daftar & Masuk"}
             </button>
@@ -483,7 +483,7 @@ export function HalamanAkun({
                   setInfoUndangan("");
                   bukaUndangan.mutate({ tokenUndangan: kode.trim() });
                 }}
-                className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+                className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen disabled:opacity-50"
               >
                 Buka Undangan
               </button>
@@ -518,7 +518,7 @@ export function HalamanAkun({
                       <button
                         type="button"
                         onClick={() => onBukaAcara(k.keluargaId, k.acaraId)}
-                        className="rounded-lg bg-zamrud-gelap px-3 py-2 text-sm font-semibold text-white dark:text-[#10240f]"
+                        className="rounded-lg bg-zamrud-gelap px-3 py-2 text-sm font-semibold text-di-atas-aksen"
                       >
                         Buka acara
                       </button>
@@ -633,7 +633,7 @@ export function SeksiUndanganAcara({ acaraId }: { acaraId: number }) {
             <button
               type="button"
               onClick={() => void salinKode()}
-              className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-white dark:text-[#10240f]"
+              className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen"
             >
               {tersalin ? "Tersalin" : "Salin Kode"}
             </button>
@@ -666,7 +666,7 @@ export function SeksiUndanganAcara({ acaraId }: { acaraId: number }) {
           type="button"
           disabled={buat.isPending}
           onClick={() => buat.mutate({ acaraId })}
-          className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2.5 font-semibold text-white disabled:opacity-50 dark:text-[#10240f]"
+          className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2.5 font-semibold text-di-atas-aksen disabled:opacity-50"
         >
           Buat Kode Undangan
         </button>
