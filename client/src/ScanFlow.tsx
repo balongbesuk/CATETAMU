@@ -4,7 +4,7 @@ import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
 import { PesanGagal, PilihanKandidat, type Kandidat } from "./components";
-import { TriangleAlert } from "lucide-react";
+import { Camera, Image as IkonGambar, TriangleAlert } from "lucide-react";
 import {
 fileKeJpegBase64,
 formatKetikNominal,
@@ -109,7 +109,14 @@ export function ScanFlow({
   // Tanda isi yang sudah diperiksa kemiripannya, agar pemeriksaan tidak
   // berjalan berulang untuk isi yang sama.
   const isiDicekRef = useRef<string>("");
-  const inputFileRef = useRef<HTMLInputElement>(null);
+  // Dua input terpisah: satu untuk kamera (capture="environment" membuka
+  // kamera belakang langsung di HP), satu untuk galeri (tanpa capture).
+  // Keduanya memakai "sr-only", BUKAN "hidden": input file dengan
+  // display:none diabaikan browser saat .click() dipanggil secara
+  // programatik, sehingga dialog pilih file tidak pernah muncul — itulah
+  // bug yang dilaporkan pengguna di desktop (dan HP).
+  const inputKameraRef = useRef<HTMLInputElement>(null);
+  const inputGaleriRef = useRef<HTMLInputElement>(null);
 
   const drafQuery = useQuery({
     queryKey: ["scanDraft", drafScanId],
@@ -317,6 +324,19 @@ export function ScanFlow({
       );
   }
 
+  /** Alur yang sama untuk foto dari kamera maupun galeri. */
+  function pilihFoto(f: File | null) {
+    if (!f) return;
+    setGalat("");
+    setFotoSama(null);
+    setFotoSamaDilewati(false);
+    setIsiSama(null);
+    setIsiSamaDiabaikan(false);
+    fileTerakhirRef.current = f;
+    setFase("proses");
+    scanMutation.mutate({ file: f, abaikanFotoSama: false });
+  }
+
   function tutup() {
     if (scanId !== null && fase === "pratinjau") {
       simpanDrafMutation.mutate({ scanId, baris: barisUntukDraf() });
@@ -480,32 +500,46 @@ export function ScanFlow({
             </ul>
           </div>
           <input
-            ref={inputFileRef}
+            ref={inputKameraRef}
             type="file"
             accept="image/*"
-            className="hidden"
-            aria-label="Pilih foto buku tamu"
+            capture="environment"
+            className="sr-only"
+            aria-label="Ambil foto buku tamu dengan kamera"
             onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) {
-                setGalat("");
-                setFotoSama(null);
-                setFotoSamaDilewati(false);
-                setIsiSama(null);
-                setIsiSamaDiabaikan(false);
-                fileTerakhirRef.current = f;
-                setFase("proses");
-                scanMutation.mutate({ file: f, abaikanFotoSama: false });
-              }
+              pilihFoto(e.target.files?.[0] ?? null);
               e.target.value = "";
             }}
           />
+          <input
+            ref={inputGaleriRef}
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            aria-label="Pilih foto buku tamu dari galeri"
+            onChange={(e) => {
+              pilihFoto(e.target.files?.[0] ?? null);
+              e.target.value = "";
+            }}
+          />
+          {/* Tombol kamera hanya di layar kecil (HP): di desktop tombol ini
+              disembunyikan (sm:hidden) karena desktop tidak punya kamera
+              belakang untuk buku tamu — di sana hanya "Pilih dari Galeri". */}
           <button
             type="button"
-            onClick={() => inputFileRef.current?.click()}
-            className="mt-3 w-full rounded-lg bg-zamrud-gelap px-4 py-3 text-base font-semibold text-di-atas-aksen"
+            onClick={() => inputKameraRef.current?.click()}
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-zamrud-gelap px-4 py-3 text-base font-semibold text-di-atas-aksen sm:hidden"
           >
-            Ambil / Pilih Foto
+            <Camera className="h-5 w-5" aria-hidden />
+            Ambil Foto (Kamera)
+          </button>
+          <button
+            type="button"
+            onClick={() => inputGaleriRef.current?.click()}
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border-2 border-zamrud-gelap px-4 py-3 text-base font-semibold text-zamrud-gelap"
+          >
+            <IkonGambar className="h-5 w-5" aria-hidden />
+            Pilih dari Galeri
           </button>
           {galat && <PesanGagal pesan={galat} />}
           {fotoSama && (
