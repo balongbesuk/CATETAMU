@@ -143,6 +143,7 @@ function Dashboard({
   onBukaAcara,
   onCari,
   onAksiCepat,
+  onAksiCepatTanpaAcara,
   onBuatAcara,
   onBukaDraf,
   onBukaDibantu,
@@ -150,6 +151,10 @@ function Dashboard({
   onBukaAcara: (id: number) => void;
   onCari: (kata: string) => void;
   onAksiCepat: (acaraId: number, mode: "scan" | "manual") => void;
+  // Dipanggil saat tombol Pindai Foto / Tambah Manual ditekan padahal
+  // belum ada acara: tombol TIDAK di-disable — pemanggil menampilkan
+  // popup peringatan "Belum ada acara" dengan tombol Buat Acara.
+  onAksiCepatTanpaAcara: (mode: "scan" | "manual") => void;
   onBuatAcara: () => void;
   onBukaDraf: (acaraId: number, scanId: number) => void;
   onBukaDibantu: (keluargaId: number, acaraId: number) => void;
@@ -249,17 +254,23 @@ function Dashboard({
       <div className="mt-3 grid grid-cols-2 gap-2">
         <button
           type="button"
-          disabled={!acaraUtama}
-          onClick={() => acaraUtama && onAksiCepat(acaraUtama.id, "scan")}
-          className="rounded-xl bg-zamrud-gelap px-4 py-4 text-lg font-bold text-di-atas-aksen disabled:opacity-40"
+          onClick={() =>
+            acaraUtama
+              ? onAksiCepat(acaraUtama.id, "scan")
+              : onAksiCepatTanpaAcara("scan")
+          }
+          className="rounded-xl bg-zamrud-gelap px-4 py-4 text-lg font-bold text-di-atas-aksen"
         >
           Pindai Foto
         </button>
         <button
           type="button"
-          disabled={!acaraUtama}
-          onClick={() => acaraUtama && onAksiCepat(acaraUtama.id, "manual")}
-          className="rounded-xl border-2 border-zamrud-gelap bg-lembar px-4 py-4 text-lg font-bold text-zamrud-gelap disabled:opacity-40"
+          onClick={() =>
+            acaraUtama
+              ? onAksiCepat(acaraUtama.id, "manual")
+              : onAksiCepatTanpaAcara("manual")
+          }
+          className="rounded-xl border-2 border-zamrud-gelap bg-lembar px-4 py-4 text-lg font-bold text-zamrud-gelap"
         >
           Tambah Manual
         </button>
@@ -437,19 +448,23 @@ function Dashboard({
             <div className="flex gap-2">
               <button
                 type="button"
-                disabled={!acaraUtama}
-                onClick={() => acaraUtama && onAksiCepat(acaraUtama.id, "scan")}
-                className="flex items-center gap-1.5 rounded-lg border-2 border-zamrud-gelap px-3 py-1.5 text-sm font-semibold text-zamrud-gelap disabled:opacity-40"
+                onClick={() =>
+                  acaraUtama
+                    ? onAksiCepat(acaraUtama.id, "scan")
+                    : onAksiCepatTanpaAcara("scan")
+                }
+                className="flex items-center gap-1.5 rounded-lg border-2 border-zamrud-gelap px-3 py-1.5 text-sm font-semibold text-zamrud-gelap"
               >
                 <ScanLine className="h-4 w-4" /> Pindai Foto
               </button>
               <button
                 type="button"
-                disabled={!acaraUtama}
                 onClick={() =>
-                  acaraUtama && onAksiCepat(acaraUtama.id, "manual")
+                  acaraUtama
+                    ? onAksiCepat(acaraUtama.id, "manual")
+                    : onAksiCepatTanpaAcara("manual")
                 }
-                className="flex items-center gap-1.5 rounded-lg bg-zamrud-gelap px-3 py-1.5 text-sm font-semibold text-di-atas-aksen disabled:opacity-40"
+                className="flex items-center gap-1.5 rounded-lg bg-zamrud-gelap px-3 py-1.5 text-sm font-semibold text-di-atas-aksen"
               >
                 <PenLine className="h-4 w-4" /> Tambah Manual
               </button>
@@ -641,6 +656,14 @@ export function App() {
   const [kataCari, setKataCari] = useState("");
   const [tampilFormAcara, setTampilFormAcara] = useState(false);
   const [tampilAksiTambah, setTampilAksiTambah] = useState(false);
+  // Popup "Belum ada acara": tampil saat Pindai Foto / Tambah Manual
+  // ditekan padahal belum ada acara. Tombol-tombol itu sengaja TIDAK
+  // di-disable untuk pengguna baru — tombol yang diam-diam tidak bisa
+  // ditekan justru membingungkan. Nilai state ini menyimpan mode yang
+  // diminta ("scan" / "manual") supaya judul popup bisa menyebutnya.
+  const [peringatanAcara, setPeringatanAcara] = useState<
+    "scan" | "manual" | null
+  >(null);
   const [versiSesi, setVersiSesi] = useState(0);
   const [kodeUndangan, setKodeUndangan] = useState("");
   const [bagianPemilik, setBagianPemilik] =
@@ -834,11 +857,48 @@ export function App() {
   }
 
   // Aksi cepat dari tombol "+" di nav bawah ponsel: membuka detail
-  // acara terdekat langsung ke pindai foto atau tambah manual.
+  // acara terdekat langsung ke pindai foto atau tambah manual. Bila
+  // belum ada acara, sheet ditutup dan popup "Belum ada acara"
+  // ditampilkan — tombolnya tidak di-disable.
   function pilihAksiTambah(mode: "scan" | "manual") {
-    if (!acaraSamping) return;
     setTampilAksiTambah(false);
+    if (!acaraSamping) {
+      setPeringatanAcara(mode);
+      return;
+    }
     bukaDetail(acaraSamping.id, mode);
+  }
+
+  // Aksi cepat dari tombol mana pun (dashboard, sidebar, sheet "+"):
+  // ada acara -> buka detailnya ke mode yang diminta; belum ada acara
+  // -> tampilkan popup peringatan, bukan tombol yang diam-diam mati.
+  function mintaAksiCepat(
+    mode: "scan" | "manual",
+    acara: { id: number } | null,
+  ) {
+    if (acara) {
+      bukaDetail(acara.id, mode);
+      return;
+    }
+    setPeringatanAcara(mode);
+  }
+
+  // Tombol utama di popup "Belum ada acara". Pemilik / perangkat:
+  // buka formulir buat acara (tab Acara) — begitu acara dibuat,
+  // onDibuat langsung membuka detailnya, dan pengguna bisa memindai.
+  // Anggota yang diundang: ia tidak bisa membuat acara di keluarga
+  // pengundang — arahkan ke Akun, tempat undangan Gabung/Tolak dan
+  // peralihan keluarga berada.
+  function lanjutDariPeringatanAcara() {
+    const anggota = dSamping?.peran === "anggota";
+    setPeringatanAcara(null);
+    setDetail(null);
+    if (anggota) {
+      setTab("akun");
+      return;
+    }
+    setTab("acara");
+    setTampilFormAcara(true);
   }
 
   function bukaDibantu(keluargaId: number, acaraId: number) {
@@ -1025,20 +1085,16 @@ export function App() {
               <div className="my-2 border-t border-garis" aria-hidden="true" />
               <button
                 type="button"
-                disabled={!acaraSamping}
-                onClick={() => acaraSamping && bukaDetail(acaraSamping.id, "scan")}
-                className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium text-tinta hover:bg-paper disabled:opacity-40"
+                onClick={() => mintaAksiCepat("scan", acaraSamping)}
+                className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium text-tinta hover:bg-paper"
               >
                 <ScanLine className="h-5 w-5" />
                 Pindai Foto
               </button>
               <button
                 type="button"
-                disabled={!acaraSamping}
-                onClick={() =>
-                  acaraSamping && bukaDetail(acaraSamping.id, "manual")
-                }
-                className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium text-tinta hover:bg-paper disabled:opacity-40"
+                onClick={() => mintaAksiCepat("manual", acaraSamping)}
+                className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium text-tinta hover:bg-paper"
               >
                 <PenLine className="h-5 w-5" />
                 Tambah Manual
@@ -1154,6 +1210,9 @@ export function App() {
                     setTab("cari");
                   }}
                   onAksiCepat={(id, mode) => bukaDetail(id, mode)}
+                  onAksiCepatTanpaAcara={(mode) =>
+                    setPeringatanAcara(mode)
+                  }
                   onBuatAcara={() => setTampilFormAcara(true)}
                   onBukaDraf={(acaraId, scanId) =>
                     bukaDetail(acaraId, undefined, scanId)
@@ -1307,23 +1366,21 @@ export function App() {
             <p className="mt-1 text-sm text-redup">
               {acaraSamping
                 ? `Ke acara ${acaraSamping.nama}.`
-                : "Buat acara dulu sebelum menambah tamu."}
+                : "Belum ada acara — tekan salah satu opsi untuk membuat acara dulu."}
             </p>
             <div className="mt-4 flex flex-col gap-2">
               <button
                 type="button"
-                disabled={!acaraSamping}
                 onClick={() => pilihAksiTambah("scan")}
-                className="flex min-h-11 items-center gap-3 rounded-xl bg-zamrud-gelap px-3 py-3 text-left font-semibold text-di-atas-aksen disabled:opacity-40"
+                className="flex min-h-11 items-center gap-3 rounded-xl bg-zamrud-gelap px-3 py-3 text-left font-semibold text-di-atas-aksen"
               >
                 <ScanLine className="h-5 w-5 shrink-0" />
                 Pindai Foto
               </button>
               <button
                 type="button"
-                disabled={!acaraSamping}
                 onClick={() => pilihAksiTambah("manual")}
-                className="flex min-h-11 items-center gap-3 rounded-xl border border-garis bg-paper px-3 py-3 text-left font-semibold disabled:opacity-40"
+                className="flex min-h-11 items-center gap-3 rounded-xl border border-garis bg-paper px-3 py-3 text-left font-semibold"
               >
                 <PenLine className="h-5 w-5 shrink-0" />
                 Tambah Manual
@@ -1334,6 +1391,54 @@ export function App() {
                 className="min-h-11 rounded-xl px-3 py-2.5 font-semibold text-redup"
               >
                 Batal
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Popup "Belum ada acara" — muncul saat Pindai Foto / Tambah
+          Manual ditekan padahal belum ada acara, dari tombol mana pun
+          (dashboard, sidebar, sheet "+"). Tombol-tombol itu sengaja
+          tidak di-disable supaya pengguna baru tidak bingung menekan
+          tombol yang diam-diam tidak bereaksi. */}
+      {!modePemilik && peringatanAcara !== null && (
+        <div
+          className="fixed inset-0 z-40 flex items-end justify-center p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Belum ada acara"
+        >
+          <button
+            type="button"
+            aria-label="Tutup"
+            onClick={() => setPeringatanAcara(null)}
+            className="absolute inset-0 bg-black/40"
+          />
+          <div className="relative w-full max-w-md rounded-2xl border border-garis bg-lembar p-5 shadow-lg">
+            <h2 className="font-serif text-xl font-bold">Belum ada acara</h2>
+            <p className="mt-2 text-sm leading-relaxed text-redup">
+              {peringatanAcara === "scan"
+                ? "Pindai Foto butuh satu acara dulu."
+                : "Tambah Manual butuh satu acara dulu."}{" "}
+              {dSamping?.peran === "anggota"
+                ? "Belum ada acara yang mengundangmu di keluarga ini. Acara yang kamu bantu tampil di sini setelah kamu menekan Gabung pada undangannya."
+                : "Buat acaramu yang pertama dulu — setelah itu tombol Pindai Foto dan Tambah Manual langsung dapat dipakai untuk acara tersebut."}
+            </p>
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={lanjutDariPeringatanAcara}
+                className="min-h-11 flex-1 rounded-xl bg-zamrud-gelap px-4 py-3 font-semibold text-di-atas-aksen"
+              >
+                {dSamping?.peran === "anggota" ? "Buka Akun" : "Buat Acara"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPeringatanAcara(null)}
+                className="min-h-11 flex-1 rounded-xl border border-garis px-4 py-3 font-semibold text-redup"
+              >
+                Nanti Saja
               </button>
             </div>
           </div>
