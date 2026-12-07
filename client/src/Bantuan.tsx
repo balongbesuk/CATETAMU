@@ -253,7 +253,7 @@ function KartuTiket({
                           {a.catatanTerbaru
                             .map(
                               (c) =>
-                                `${c.nama} (${c.alamat}) Rp${c.nominal.toLocaleString("id-ID")}`,
+                                `${c.nama} (${c.alamat}) Rp ${c.nominal.toLocaleString("id-ID")}`,
                             )
                             .join("; ")}
                         </span>

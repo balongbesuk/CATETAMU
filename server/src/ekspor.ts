@@ -37,7 +37,7 @@ export interface DataEkspor {
 }
 
 export function formatRp(n: number): string {
-  return `Rp${n.toLocaleString("id-ID")}`;
+  return `Rp ${n.toLocaleString("id-ID")}`;
 }
 
 function namaSheet(nama: string, dipakai: Set<string>): string {

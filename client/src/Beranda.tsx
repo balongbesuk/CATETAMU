@@ -295,7 +295,7 @@ export function HalamanDepan({
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <article className="flex flex-col rounded-2xl border-2 border-zamrud-gelap bg-lembar p-5 shadow-sm">
               <h3 className="text-lg font-bold">Gratis</h3>
-              <p className="mt-2 font-serif text-3xl font-extrabold">Rp0</p>
+              <p className="mt-2 font-serif text-3xl font-extrabold">Rp 0</p>
               <p className="mt-2 flex-1 text-sm leading-relaxed text-redup">
                 {batas.toLocaleString("id-ID")} halaman pindai pertama, tambah
                 manual, cari tamu, rangkuman, dan ekspor — tanpa batas waktu.

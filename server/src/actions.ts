@@ -4555,7 +4555,7 @@ export const Actions = {
         db,
         "batalkan_paket_refund",
         lang.keluargaId,
-        `Paket "${lang.paketNama}" dibatalkan; pengembalian dana ${args.jumlahRefund === null ? "(jumlah tidak dicatat)" : `Rp${args.jumlahRefund.toLocaleString("id-ID")}`} lewat transfer balik. Alasan: ${args.alasan}`,
+        `Paket "${lang.paketNama}" dibatalkan; pengembalian dana ${args.jumlahRefund === null ? "(jumlah tidak dicatat)" : `Rp ${args.jumlahRefund.toLocaleString("id-ID")}`} lewat transfer balik. Alasan: ${args.alasan}`,
       );
       ctx.invalidateQueries();
       return { ok: true };
