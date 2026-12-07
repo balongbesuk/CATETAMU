@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
@@ -576,11 +576,39 @@ export function DetailAcara({
   const [tampilUbahAcara, setTampilUbahAcara] = useState(false);
   const [yakinHapusAcara, setYakinHapusAcara] = useState(false);
   const [info, setInfo] = useState("");
+  // Panel yang terakhir dibuka: dipakai untuk mengarahkan scroll saat
+  // panel dibuka, supaya panel langsung terlihat di viewport.
+  const panelTerakhirRef = useRef<"scan" | "manual" | null>(
+    tampilScan ? "scan" : tampilManual ? "manual" : null,
+  );
+  const refScan = useRef<HTMLDivElement | null>(null);
+  const refManual = useRef<HTMLDivElement | null>(null);
 
   const detail = useQuery({
     queryKey: ["eventDetail", acaraId],
     queryFn: () => api.getEventDetail({ id: acaraId }),
   });
+
+  // Saat panel scan/manual dibuka, panelnya dirender jauh di bawah tombol
+  // (setelah seksi undangan dan form ubah acara). Tanpa scroll, layar
+  // tidak bergerak sama sekali dan tombol terlihat tidak berfungsi.
+  // Scroll otomatis ke panel yang baru dibuka, termasuk saat dibuka dari
+  // awal (tombol "+" / dashboard) setelah data acara selesai dimuat.
+  // Penutupan panel tidak memicu scroll balik.
+  useEffect(() => {
+    if (detail.isPending || !detail.data) return;
+    const target =
+      panelTerakhirRef.current === "scan" && tampilScan
+        ? refScan.current
+        : panelTerakhirRef.current === "manual" && tampilManual
+          ? refManual.current
+          : null;
+    if (!target) return;
+    const timer = window.setTimeout(() => {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [tampilScan, tampilManual, detail.isPending, detail.data]);
 
   const hapusAcara = useMutation({
     mutationFn: (id: number) => api.deleteEvent({ id }),
@@ -681,6 +709,7 @@ export function DetailAcara({
             if (tampilScan && drafDibukaId === null) {
               setTampilScan(false);
             } else {
+              panelTerakhirRef.current = "scan";
               setDrafDibukaId(null);
               setTampilScan(true);
             }
@@ -691,7 +720,10 @@ export function DetailAcara({
         </button>
         <button
           type="button"
-          onClick={() => setTampilManual((v) => !v)}
+          onClick={() => {
+            if (!tampilManual) panelTerakhirRef.current = "manual";
+            setTampilManual(!tampilManual);
+          }}
           className="flex-1 rounded-lg border-2 border-zamrud-gelap px-4 py-3 font-semibold text-zamrud-gelap"
         >
           Tambah Manual
@@ -813,6 +845,7 @@ export function DetailAcara({
                 <button
                   type="button"
                   onClick={() => {
+                    panelTerakhirRef.current = "scan";
                     setDrafDibukaId(dr.scanId);
                     setTampilScan(true);
                   }}
@@ -827,7 +860,7 @@ export function DetailAcara({
       )}
 
       {tampilScan && (
-        <div className="mt-4">
+        <div ref={refScan} className="mt-4 scroll-mt-20">
           <ScanFlow
             key={drafDibukaId ?? "baru"}
             acaraId={acaraId}
@@ -848,7 +881,7 @@ export function DetailAcara({
       )}
 
       {tampilManual && (
-        <div className="mt-4">
+        <div ref={refManual} className="mt-4 scroll-mt-20">
           <FormulirManual acaraId={acaraId} onTersimpan={segarkan} />
         </div>
       )}
