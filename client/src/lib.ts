@@ -256,7 +256,13 @@ export function uraiDaftarTamu(teks: string): HasilUraiDaftarTamu {
       }
     }
     // Batas sama dengan validasi server addInvitationGuest.
-    if (!nama || nama.length > 120 || alamat.length > 200) {
+    // Baris tanpa satu pun huruf/angka ("---", "***", "...") bukan nama.
+    if (
+      !nama ||
+      !/[A-Za-z0-9]/.test(nama) ||
+      nama.length > 120 ||
+      alamat.length > 200
+    ) {
       dilewati.push(baris);
       continue;
     }
