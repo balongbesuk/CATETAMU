@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { X } from "lucide-react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
@@ -213,6 +214,53 @@ export function KartuAcara({
 }
 
 // ---------- Detail acara ----------
+
+// Popup (modal) untuk panel Pindai Foto / Tambah Manual: pola yang sama
+// dengan popup "Belum ada acara" di App.tsx — backdrop gelap, di bawah
+// sm jadi lembar dari bawah, di atasnya jadi modal tengah. Isi yang
+// panjang di-scroll di dalam popup, bukan halaman; tombol × di header
+// selalu terlihat. Tombol × / backdrop memanggil onTutup yang sama
+// dengan tombol Tutup di dalam isi.
+function PopupPanel({
+  label,
+  onTutup,
+  children,
+}: {
+  label: string;
+  onTutup: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+    >
+      <button
+        type="button"
+        aria-label="Tutup"
+        onClick={onTutup}
+        className="absolute inset-0 bg-black/40"
+      />
+      <div className="relative flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl border border-garis bg-lembar shadow-lg sm:rounded-2xl">
+        <div className="flex shrink-0 justify-end px-4 pt-4">
+          <button
+            type="button"
+            aria-label="Tutup"
+            onClick={onTutup}
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-garis"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function BarisCatatan({
   catatan,
@@ -576,13 +624,28 @@ export function DetailAcara({
   const [tampilUbahAcara, setTampilUbahAcara] = useState(false);
   const [yakinHapusAcara, setYakinHapusAcara] = useState(false);
   const [info, setInfo] = useState("");
+  // Dipakai PopupPanel scan agar × / backdrop menutup lewat tutup()
+  // ScanFlow (simpan draf dulu bila di pratinjau).
+  const scanTutupRef = useRef<(() => void) | null>(null);
 
   const detail = useQuery({
     queryKey: ["eventDetail", acaraId],
     queryFn: () => api.getEventDetail({ id: acaraId }),
   });
 
-  // Panel scan/manual dirender jauh di bawah tombol; tanpa scroll, layar
+  // Selagi popup scan/manual terbuka, halaman di belakangnya tidak
+  // ikut ter-scroll.
+  const popupTerbuka = tampilScan || tampilManual;
+  useEffect(() => {
+    if (!popupTerbuka) return;
+    const lama = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = lama;
+    };
+  }, [popupTerbuka]);
+
+  // Form Ubah Acara masih dirender di bawah tombol; tanpa scroll, layar
   // tidak bergerak dan tombol terlihat tidak berfungsi.
   const gulirKePanel = (id: string) =>
     window.setTimeout(
@@ -592,26 +655,6 @@ export function DetailAcara({
           ?.scrollIntoView({ behavior: "smooth", block: "start" }),
       60,
     );
-  // Dibuka dari awal ("+"/dashboard): scroll sekali setelah data dimuat.
-  // Seksi undangan di atas panel memuat template secara async, jadi
-  // tinggi halaman masih bisa bertambah setelah scroll pertama — cek
-  // sekali lagi setelahnya; hanya scroll ulang bila panel masih di
-  // luar viewport.
-  const sudahMuat = !detail.isPending;
-  useEffect(() => {
-    if (!sudahMuat || !(tampilScan || tampilManual)) return;
-    const id = tampilScan ? "panel-scan" : "panel-manual";
-    gulirKePanel(id);
-    const periksa = window.setTimeout(() => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const atas = el.getBoundingClientRect().top;
-      if (atas < 0 || atas >= window.innerHeight) gulirKePanel(id);
-    }, 900);
-    return () => window.clearTimeout(periksa);
-    // Hanya saat muat: pembukaan lewat tombol ditangani handler-nya sendiri.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sudahMuat]);
 
   const hapusAcara = useMutation({
     mutationFn: (id: number) => api.deleteEvent({ id }),
@@ -709,13 +752,9 @@ export function DetailAcara({
         <button
           type="button"
           onClick={() => {
-            if (tampilScan && drafDibukaId === null) {
-              setTampilScan(false);
-            } else {
-              setDrafDibukaId(null);
-              setTampilScan(true);
-              gulirKePanel("panel-scan");
-            }
+            setDrafDibukaId(null);
+            setTampilManual(false);
+            setTampilScan(true);
           }}
           className="flex-1 rounded-lg bg-zamrud-gelap px-4 py-3 font-semibold text-di-atas-aksen"
         >
@@ -724,8 +763,8 @@ export function DetailAcara({
         <button
           type="button"
           onClick={() => {
-            if (!tampilManual) gulirKePanel("panel-manual");
-            setTampilManual(!tampilManual);
+            setTampilScan(false);
+            setTampilManual(true);
           }}
           className="flex-1 rounded-lg border-2 border-zamrud-gelap px-4 py-3 font-semibold text-zamrud-gelap"
         >
@@ -852,8 +891,8 @@ export function DetailAcara({
                   type="button"
                   onClick={() => {
                     setDrafDibukaId(dr.scanId);
+                    setTampilManual(false);
                     setTampilScan(true);
-                    gulirKePanel("panel-scan");
                   }}
                   className="rounded-lg bg-zamrud-gelap px-3 py-2 text-sm font-semibold text-di-atas-aksen"
                 >
@@ -866,11 +905,15 @@ export function DetailAcara({
       )}
 
       {tampilScan && (
-        <div id="panel-scan" className="mt-4 scroll-mt-20">
+        <PopupPanel
+          label="Pindai Foto Buku Tamu"
+          onTutup={() => scanTutupRef.current?.()}
+        >
           <ScanFlow
             key={drafDibukaId ?? "baru"}
             acaraId={acaraId}
             drafScanId={drafDibukaId}
+            tutupRef={scanTutupRef}
             onTutup={() => {
               setTampilScan(false);
               setDrafDibukaId(null);
@@ -883,13 +926,16 @@ export function DetailAcara({
               segarkan();
             }}
           />
-        </div>
+        </PopupPanel>
       )}
 
       {tampilManual && (
-        <div id="panel-manual" className="mt-4 scroll-mt-20">
+        <PopupPanel
+          label="Tambah Data Manual"
+          onTutup={() => setTampilManual(false)}
+        >
           <FormulirManual acaraId={acaraId} onTersimpan={segarkan} />
-        </div>
+        </PopupPanel>
       )}
 
       <section aria-label="Daftar tamu" className="mt-6">

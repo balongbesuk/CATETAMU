@@ -66,12 +66,16 @@ function keBarisDraf(baris: BarisDariServer[]): BarisDraf[] {
 export function ScanFlow({
   acaraId,
   drafScanId,
+  tutupRef,
   onSelesai,
   onTutup,
 }: {
   acaraId: number;
   /** Bila diisi, komponen membuka draf scan tersimpan ini, bukan scan baru. */
   drafScanId?: number | null;
+  /** Dipakai popup pembungkus agar tombol × / backdrop menutup lewat
+      alur tutup() yang sama (simpan draf dulu bila di pratinjau). */
+  tutupRef?: { current: (() => void) | null };
   onSelesai: (jumlahTersimpan: number) => void;
   onTutup: () => void;
 }) {
@@ -344,6 +348,12 @@ export function ScanFlow({
       onTutup();
     }
   }
+
+  // Daftarkan tutup() terbaru ke popup pembungkus setiap render, supaya
+  // × / backdrop selalu memakai state draf yang terkini.
+  useEffect(() => {
+    if (tutupRef) tutupRef.current = tutup;
+  });
 
   function kirimKonfirmasi(bersih: BarisBersih[], lewatiIndeks: number[]) {
     if (scanId === null) return;

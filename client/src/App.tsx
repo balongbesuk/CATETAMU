@@ -653,6 +653,11 @@ export function App() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("dashboard");
   const [detail, setDetail] = useState<TujuanDetail | null>(null);
+  // Hitungan buka detail: bukaDetail() dengan acara+mode yang sama dari
+  // halaman detail itu sendiri (mis. sheet "+") harus me-remount
+  // DetailAcara — tanpa ini key-nya identik dan panel yang diminta
+  // tidak terbuka, tombol terlihat diam.
+  const [bukaKe, setBukaKe] = useState(0);
   const [kataCari, setKataCari] = useState("");
   const [tampilFormAcara, setTampilFormAcara] = useState(false);
   const [tampilAksiTambah, setTampilAksiTambah] = useState(false);
@@ -850,6 +855,7 @@ export function App() {
     mode?: "scan" | "manual",
     scanId?: number,
   ) {
+    setBukaKe((v) => v + 1);
     setDetail({
       acaraId,
       bukaScan: mode === "scan" || scanId != null,
@@ -1197,7 +1203,7 @@ export function App() {
         <main key={versiSesi} className="flex-1 px-4 py-5 pb-32 sm:pb-10">
           {detail ? (
             <DetailAcara
-              key={`${detail.acaraId}-${detail.bukaScan}-${detail.bukaManual}-${detail.scanId ?? ""}`}
+              key={`${detail.acaraId}-${detail.bukaScan}-${detail.bukaManual}-${detail.scanId ?? ""}-${bukaKe}`}
               acaraId={detail.acaraId}
               bukaScanAwal={detail.bukaScan}
               bukaManualAwal={detail.bukaManual}
