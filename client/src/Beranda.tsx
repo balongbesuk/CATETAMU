@@ -51,8 +51,11 @@ function gulirKe(id: string) {
 // Beranda / Fitur / Harga / Bantuan dengan tombol Masuk & Daftar, hero
 // "Buku Tamu Digital untuk Setiap Acara Keluarga", kartu contoh hasil
 // pindai, kartu fitur, daftar harga dari pengaturan paket nyata, dan
-// kaki halaman. Tombol Masuk/Daftar membuka HalamanMasuk; pengguna
-// yang sudah masuk di perangkat ini mendapat tombol Buka Dashboard.
+// kaki halaman. Tombol Masuk/Daftar membuka HalamanMasuk; di layar kecil
+// (di bawah sm) hanya tombol Daftar yang tampil — satu tombol saja —
+// pengguna yang sudah punya akun tetap bisa masuk lewat tab Masuk di
+// halaman itu. Pengguna yang sudah masuk di perangkat ini mendapat
+// tombol Buka Dashboard.
 
 export function HalamanDepan({
   sudahMasuk,
@@ -154,7 +157,7 @@ export function HalamanDepan({
                 <button
                   type="button"
                   onClick={onMasuk}
-                  className="rounded-xl border-2 border-zamrud-gelap px-3 py-2 font-semibold text-zamrud-gelap sm:px-5"
+                  className="hidden rounded-xl border-2 border-zamrud-gelap px-3 py-2 font-semibold text-zamrud-gelap sm:block sm:px-5"
                 >
                   Masuk
                 </button>
@@ -502,13 +505,13 @@ export function HalamanMasuk({
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-4">
         <LogoCatetamu />
         <div className="flex items-center gap-2">
-          <TombolTema ringkas />
+          <TombolTema ikonSaja />
           <button
             type="button"
             onClick={onKembali}
             className="rounded-xl border border-garis bg-lembar px-4 py-2 text-sm font-semibold"
           >
-            ← Halaman Depan
+            ← Website
           </button>
         </div>
       </header>
