@@ -1044,17 +1044,21 @@ async function kunciUndangan(db: Db): Promise<string> {
 
 const ABJAD_TOKEN_UNDANGAN = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
+/** Panjang token tautan undangan yang baru: pendek dan mudah dibaca. */
+const PANJANG_TOKEN_UNDANGAN = 8;
+
 /** Menurunkan token utuh satu tautan undangan dari id + versinya. */
 async function turunkanTokenUndangan(
   db: Db,
   jenis: "u" | "t",
   id: number,
   versi: number,
+  panjang: number = PANJANG_TOKEN_UNDANGAN,
 ): Promise<string> {
   const kunci = await kunciUndangan(db);
   const hex = await sha256Hex(`${kunci}|${jenis}|${id}|${versi}`);
   let token = "";
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < panjang; i++) {
     const byte = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
     token += ABJAD_TOKEN_UNDANGAN[byte % ABJAD_TOKEN_UNDANGAN.length] ?? "A";
   }
@@ -1065,6 +1069,57 @@ async function turunkanTokenUndangan(
 async function hashTokenUndangan(tokenMasukan: string): Promise<string> {
   const bersih = tokenMasukan.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
   return sha256Hex(`token-undangan:${bersih}`);
+}
+
+/**
+ * Token untuk ditampilkan/disalin pemilik: undangan lama (hash tersimpan
+ * dari token 24 karakter) tetap menampilkan token 24 karakter lamanya;
+ * undangan baru menampilkan token 8 karakter. Tanpa ini, token lama
+ * yang ditampilkan akan terpotong dan tautannya mati.
+ */
+async function tokenUndanganTampil(
+  db: Db,
+  jenis: "u" | "t",
+  id: number,
+  versi: number,
+  hashTersimpan: string,
+): Promise<string> {
+  const baru = await turunkanTokenUndangan(db, jenis, id, versi);
+  if ((await hashTokenUndangan(baru)) === hashTersimpan) return baru;
+  return turunkanTokenUndangan(db, jenis, id, versi, 24);
+}
+
+/**
+ * Turunkan token undangan baru yang hash-nya belum dipakai baris lain;
+ * bila bentrok (sangat jarang di ruang 31^8), naikkan versi sampai
+ * unik. Dipakai saat membuat undangan/tamu baru dan saat membuat ulang
+ * tautan — bukan saat menampilkan.
+ */
+async function tokenUndanganBaru(
+  db: Db,
+  jenis: "u" | "t",
+  id: number,
+  versiAwal: number,
+): Promise<{ token: string; versi: number }> {
+  let versi = versiAwal;
+  for (;;) {
+    const token = await turunkanTokenUndangan(db, jenis, id, versi);
+    const hash = await hashTokenUndangan(token);
+    const [diUndangan, diTamu] = await Promise.all([
+      db
+        .select({ id: schema.undanganDigital.id })
+        .from(schema.undanganDigital)
+        .where(eq(schema.undanganDigital.tokenHash, hash))
+        .limit(1),
+      db
+        .select({ id: schema.tamuUndangan.id })
+        .from(schema.tamuUndangan)
+        .where(eq(schema.tamuUndangan.tokenHash, hash))
+        .limit(1),
+    ]);
+    if (!diUndangan[0] && !diTamu[0]) return { token, versi };
+    versi += 1;
+  }
 }
 
 const statusRsvp = z.enum(["belum", "hadir", "tidak_hadir", "belum_pasti"]);
@@ -1182,7 +1237,7 @@ async function daftarTamuUndanganLengkap(
       nama: t.nama,
       alamat: t.alamat,
       orangId: t.orangId,
-      token: await turunkanTokenUndangan(db, "t", t.id, t.versiToken),
+      token: await tokenUndanganTampil(db, "t", t.id, t.versiToken, t.tokenHash),
       rsvpStatus: t.rsvpStatus,
       rsvpJumlah: t.rsvpJumlah,
       rsvpPesan: t.rsvpPesan,
@@ -5313,11 +5368,12 @@ export const Actions = {
           fotoUrl: undangan.fotoBlobKey
             ? await ctx.blobs.getUrl(undangan.fotoBlobKey)
             : null,
-          token: await turunkanTokenUndangan(
+          token: await tokenUndanganTampil(
             db,
             "u",
             undangan.id,
             undangan.versiToken,
+            undangan.tokenHash,
           ),
           dibuatPada: undangan.createdAt.toISOString(),
         },
@@ -5407,6 +5463,7 @@ export const Actions = {
       };
       let id: number;
       let versi: number;
+      let tokenHasil: string;
       if (existing) {
         await db
           .update(schema.undanganDigital)
@@ -5414,6 +5471,13 @@ export const Actions = {
           .where(eq(schema.undanganDigital.id, existing.id));
         id = existing.id;
         versi = existing.versiToken;
+        tokenHasil = await tokenUndanganTampil(
+          db,
+          "u",
+          id,
+          versi,
+          existing.tokenHash,
+        );
       } else {
         const baru = await db
           .insert(schema.undanganDigital)
@@ -5428,16 +5492,21 @@ export const Actions = {
         if (!row) throw new Error("Undangan gagal disimpan.");
         id = row.id;
         versi = 1;
-        const tokenBaru = await turunkanTokenUndangan(db, "u", id, versi);
+        const dibuat = await tokenUndanganBaru(db, "u", id, versi);
+        versi = dibuat.versi;
         await db
           .update(schema.undanganDigital)
-          .set({ tokenHash: await hashTokenUndangan(tokenBaru) })
+          .set({
+            tokenHash: await hashTokenUndangan(dibuat.token),
+            versiToken: versi,
+          })
           .where(eq(schema.undanganDigital.id, id));
+        tokenHasil = dibuat.token;
       }
       ctx.invalidateQueries();
       return {
         id,
-        token: await turunkanTokenUndangan(db, "u", id, versi),
+        token: tokenHasil,
       };
     },
   }),
@@ -5488,13 +5557,14 @@ export const Actions = {
       );
       const undangan = await ambilUndanganAcara(db, ac.id);
       if (!undangan) throw new Error("Undangan digital belum dibuat.");
-      const versiBaru = undangan.versiToken + 1;
-      const token = await turunkanTokenUndangan(
+      const dibuat = await tokenUndanganBaru(
         db,
         "u",
         undangan.id,
-        versiBaru,
+        undangan.versiToken + 1,
       );
+      const versiBaru = dibuat.versi;
+      const token = dibuat.token;
       await db
         .update(schema.undanganDigital)
         .set({
@@ -5638,10 +5708,14 @@ export const Actions = {
         .returning({ id: schema.tamuUndangan.id });
       const row = baru[0];
       if (!row) throw new Error("Tamu gagal ditambahkan.");
-      const token = await turunkanTokenUndangan(db, "t", row.id, 1);
+      const dibuat = await tokenUndanganBaru(db, "t", row.id, 1);
+      const token = dibuat.token;
       await db
         .update(schema.tamuUndangan)
-        .set({ tokenHash: await hashTokenUndangan(token) })
+        .set({
+          tokenHash: await hashTokenUndangan(token),
+          versiToken: dibuat.versi,
+        })
         .where(eq(schema.tamuUndangan.id, row.id));
       ctx.invalidateQueries();
       return { tamuId: row.id, token };
@@ -5719,10 +5793,14 @@ export const Actions = {
           .returning({ id: schema.tamuUndangan.id });
         const row = baru[0];
         if (!row) continue;
-        const token = await turunkanTokenUndangan(db, "t", row.id, 1);
+        const dibuat = await tokenUndanganBaru(db, "t", row.id, 1);
+        const token = dibuat.token;
         await db
           .update(schema.tamuUndangan)
-          .set({ tokenHash: await hashTokenUndangan(token) })
+          .set({
+            tokenHash: await hashTokenUndangan(token),
+            versiToken: dibuat.versi,
+          })
           .where(eq(schema.tamuUndangan.id, row.id));
         sudah.add(orangId);
         jumlah += 1;
@@ -5834,8 +5912,14 @@ export const Actions = {
         args.keluargaAktifId,
         tamu.acaraId,
       );
-      const versiBaru = tamu.versiToken + 1;
-      const token = await turunkanTokenUndangan(db, "t", tamu.id, versiBaru);
+      const dibuat = await tokenUndanganBaru(
+        db,
+        "t",
+        tamu.id,
+        tamu.versiToken + 1,
+      );
+      const versiBaru = dibuat.versi;
+      const token = dibuat.token;
       await db
         .update(schema.tamuUndangan)
         .set({
@@ -6071,10 +6155,14 @@ export const Actions = {
         .returning({ id: schema.tamuUndangan.id });
       const row = baru[0];
       if (!row) throw new Error("RSVP gagal disimpan. Coba lagi.");
-      const token = await turunkanTokenUndangan(db, "t", row.id, 1);
+      const dibuat = await tokenUndanganBaru(db, "t", row.id, 1);
+      const token = dibuat.token;
       await db
         .update(schema.tamuUndangan)
-        .set({ tokenHash: await hashTokenUndangan(token) })
+        .set({
+          tokenHash: await hashTokenUndangan(token),
+          versiToken: dibuat.versi,
+        })
         .where(eq(schema.tamuUndangan.id, row.id));
       ctx.invalidateQueries();
       return { ok: true, tamuNama: nama, status: args.status };
