@@ -24,7 +24,6 @@ import {
   simpanSudahMasuk,
   simpanTokenSesi,
 } from "./api";
-import { SeksiBukaUndanganTamu } from "./Akun";
 import {
   FormulirKunciPemilik,
   LogoCatetamu,
@@ -377,7 +376,20 @@ export function HalamanDepan({
             ))}
           </div>
           <div className="mx-auto max-w-4xl">
-            <SeksiBukaUndanganTamu />
+            <section
+              aria-label="Diundang ke sebuah acara"
+              className="mt-4 rounded-xl border border-garis bg-lembar p-4"
+            >
+              <h3 className="font-serif text-lg font-bold">
+                Diundang ke Sebuah Acara?
+              </h3>
+              <p className="mt-1 text-sm text-redup leading-relaxed">
+                Ketuk tautan undangan yang dibagikan pengundang — undangan
+                langsung terbuka dan kamu dapat mengisi konfirmasi
+                kehadiran (RSVP) tanpa perlu masuk dan tanpa akun
+                CATETAMU. Tidak ada kode yang perlu diketik.
+              </p>
+            </section>
           </div>
         </section>
       </main>

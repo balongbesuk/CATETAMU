@@ -1,8 +1,10 @@
 // Shim klien untuk @hatch/space-sdk/client pada CATETAMU versi mandiri.
 //
 // Meniru protokol kabel yang sama seperti klien SDK Muse:
-//   POST ./actions  {"action": "...", "args": {...}, "actionCallId": "..."}
+//   POST /actions  {"action": "...", "args": {...}, "actionCallId": "..."}
 //   berhasil -> {"data": ...}; gagal -> HTTP non-200 {"error": "..."}
+// Endpoint memakai jalur absolut: jalur relatif ("./actions") akan
+// salah arah bila aplikasi dibuka lewat rute dalam seperti /u/<KODE>.
 // sehingga seluruh kode klien CATETAMU (client/src/*) berjalan tanpa
 // diubah sama sekali di atas server mandiri.
 
@@ -157,7 +159,7 @@ function pesanDariBody(body: unknown, status: number): string {
 export function createActionClient<A extends Record<string, BentukAksiKlien>>(
   options: { endpoint?: string; fetch?: typeof fetch } = {},
 ) {
-  const endpoint = options.endpoint ?? "./actions";
+  const endpoint = options.endpoint ?? "/actions";
   const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
   type Klien = {
     [K in keyof A]: (args: ApiRequest<A, K>) => Promise<ApiResponse<A, K>>;

@@ -16,53 +16,6 @@ import { formatTanggal, formatTanggalWaktu } from "./lib";
 
 const FIELDS = actionFields<typeof Actions>();
 
-// ---------- Buka undangan tamu (undangan digital, tanpa login) ----------
-
-// Tamu acara yang menerima kode undangan digital membukanya dari sini:
-// tanpa masuk, tanpa mendaftar, tanpa akun CATETAMU (PRD 5.11). Kode
-// dimasukkan ke pagar lokasi (#u=KODE) lalu halaman dimuat ulang agar
-// halaman undangan publik mengambil alih layar.
-export function SeksiBukaUndanganTamu() {
-  const [kode, setKode] = useState("");
-  function buka(e: FormEvent) {
-    e.preventDefault();
-    const bersih = kode.trim().toUpperCase();
-    if (!bersih) return;
-    window.location.hash = `u=${bersih}`;
-    window.location.reload();
-  }
-  return (
-    <section
-      aria-label="Buka undangan tamu"
-      className="mt-4 rounded-xl border border-garis bg-lembar p-4"
-    >
-      <h3 className="font-serif text-lg font-bold">Buka Undangan Tamu</h3>
-      <p className="mt-1 text-sm text-redup leading-relaxed">
-        Diundang ke sebuah acara? Masukkan kode undangan digital yang kamu
-        terima dari pengundang untuk melihat undangannya dan mengisi
-        konfirmasi kehadiran (RSVP) — <strong>tanpa perlu masuk</strong>{" "}
-        dan tanpa perlu akun CATETAMU.
-      </p>
-      <form onSubmit={buka} className="mt-2 flex gap-2">
-        <input
-          {...FIELDS.getPublicInvitation.token}
-          aria-label="Kode undangan tamu"
-          value={kode}
-          onChange={(e) => setKode(e.target.value.toUpperCase())}
-          placeholder="Kode undangan"
-          className="min-w-0 flex-1 rounded-md border border-garis bg-paper px-3 py-2 font-mono tracking-widest"
-        />
-        <button
-          type="submit"
-          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen"
-        >
-          Buka Undangan
-        </button>
-      </form>
-    </section>
-  );
-}
-
 type AkunData = ApiResponse<typeof api, "getMyAccount">;
 type Keanggotaan = AkunData["keanggotaan"][number];
 
@@ -298,8 +251,6 @@ export function HalamanAkun({
   return (
     <div>
       <h2 className="font-serif text-3xl font-bold">Akun</h2>
-
-      <SeksiBukaUndanganTamu />
 
       {!data?.masuk ? (
         <div className="mt-4">

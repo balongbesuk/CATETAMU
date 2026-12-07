@@ -53,8 +53,8 @@ if (!jsUtama || !cssUtama) {
   process.exit(1);
 }
 const indexHtml = readFileSync(join(DIR_MANDIRI, "index.html"), "utf8")
-  .replace("./main.css", `./${cssUtama}`)
-  .replace("./main.js", `./${jsUtama}`);
+  .replace("/main.css", `/${cssUtama}`)
+  .replace("/main.js", `/${jsUtama}`);
 writeFileSync(join(dirPublic, "index.html"), indexHtml);
 
 // Berkas PWA (manifest, service worker, ikon) disalin apa adanya ke

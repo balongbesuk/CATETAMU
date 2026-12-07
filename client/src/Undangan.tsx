@@ -3,7 +3,7 @@
 // Berisi tiga permukaan:
 // - KartuUndangan: tampilan isi undangan menurut gaya template pilihan
 //   (dipakai halaman publik tamu dan pratinjau pemilik acara).
-// - HalamanUndanganPublik: halaman yang dibuka tamu lewat kode/tautan
+// - HalamanUndanganPublik: halaman yang dibuka tamu lewat tautan
 //   undangan — TANPA login dan tanpa akun CATETAMU — untuk melihat
 //   undangan dan memberi RSVP.
 // - SeksiUndanganDigital: panel pemilik acara pada detail acara untuk
@@ -225,47 +225,22 @@ export function KartuUndangan({
 
 // ---------- Halaman publik untuk tamu (tanpa login) ----------
 
-function FormulirKodeUndangan({
-  onKirim,
-  galat,
-}: {
-  onKirim: (kode: string) => void;
-  galat?: string;
-}) {
-  const [kode, setKode] = useState("");
-  function kirim(e: FormEvent) {
-    e.preventDefault();
-    if (kode.trim()) onKirim(kode.trim().toUpperCase());
-  }
+// Tamu yang membuka tanpa tautan (atau tautannya sudah tidak berlaku)
+// tidak diminta mengetik kode apa pun — ia cukup memakai tautan
+// undangan yang dibagikan pengundang.
+function PesanTautanBermasalah({ galat }: { galat: string }) {
   return (
-    <form
-      onSubmit={kirim}
-      className="rounded-xl border border-garis bg-lembar p-4"
-    >
-      <h2 className="font-serif text-xl font-bold">Buka Undangan</h2>
-      <p className="mt-1 text-sm text-redup leading-relaxed">
-        Masukkan kode undangan yang kamu terima dari pengundang. Kamu tidak
-        perlu masuk (login) dan tidak perlu memiliki akun CATETAMU untuk
-        melihat undangan dan mengisi konfirmasi kehadiran.
+    <div className="rounded-xl border border-garis bg-lembar p-4 text-center">
+      <h2 className="font-serif text-xl font-bold">
+        Undangan Belum Dapat Dibuka
+      </h2>
+      <p className="mt-1 text-sm text-redup leading-relaxed">{galat}</p>
+      <p className="mt-2 text-sm leading-relaxed">
+        Ketuk tautan undangan yang dibagikan pengundang — tanpa perlu
+        masuk (login), tanpa akun CATETAMU, dan tanpa kode yang harus
+        diketik.
       </p>
-      <div className="mt-3 flex gap-2">
-        <input
-          {...FIELDS.getPublicInvitation.token}
-          aria-label="Kode undangan"
-          value={kode}
-          onChange={(e) => setKode(e.target.value.toUpperCase())}
-          placeholder="Kode undangan"
-          className="min-w-0 flex-1 rounded-md border border-garis bg-paper px-3 py-2 font-mono tracking-widest"
-        />
-        <button
-          type="submit"
-          className="rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen"
-        >
-          Buka
-        </button>
-      </div>
-      {galat && <PesanGagal pesan={galat} />}
-    </form>
+    </div>
   );
 }
 
@@ -464,38 +439,23 @@ function FormulirRsvp({
 }
 
 export function HalamanUndanganPublik({ tokenAwal }: { tokenAwal: string }) {
-  const [token, setToken] = useState(tokenAwal.toUpperCase());
+  const token = tokenAwal.toUpperCase();
   const publik = useQuery({
     queryKey: ["undanganPublik", token],
     queryFn: () => api.getPublicInvitation({ token }),
     enabled: token.trim().length > 0,
   });
 
-  function bukaKode(kode: string) {
-    setToken(kode);
-    try {
-      window.history.replaceState(null, "", `#u=${kode}`);
-    } catch {
-      // Abaikan: kode tetap berlaku selama halaman ini terbuka.
-    }
-  }
-
   return (
     <div className="mx-auto min-h-dvh w-full max-w-xl bg-paper px-4 py-6 text-tinta">
       {token.trim() === "" ? (
-        <FormulirKodeUndangan onKirim={bukaKode} />
+        <PesanTautanBermasalah galat="Tautan undangan ini tidak lengkap. Minta tautan undangan yang baru dari pengundang." />
       ) : publik.isPending ? (
         <p role="status">Membuka undangan…</p>
       ) : publik.error ? (
-        <FormulirKodeUndangan
-          onKirim={bukaKode}
-          galat="Undangan belum dapat dibuka. Periksa kembali kodemu, lalu coba lagi."
-        />
+        <PesanTautanBermasalah galat="Undangan belum dapat dibuka. Coba lagi sebentar, atau minta tautan undangan yang baru dari pengundang." />
       ) : publik.data?.status === "tidak_ditemukan" ? (
-        <FormulirKodeUndangan
-          onKirim={bukaKode}
-          galat="Kode undangan tidak ditemukan. Periksa kembali kode yang kamu terima dari pengundang."
-        />
+        <PesanTautanBermasalah galat="Tautan undangan ini tidak ditemukan. Mungkin tautannya sudah dibuat ulang — minta tautan yang baru dari pengundang." />
       ) : publik.data?.status === "nonaktif" ? (
         <div className="rounded-xl border border-garis bg-lembar p-4 text-center">
           <h2 className="font-serif text-xl font-bold">
@@ -505,9 +465,6 @@ export function HalamanUndanganPublik({ tokenAwal }: { tokenAwal: string }) {
             Pengundang telah menonaktifkan undangan ini, sehingga isinya
             tidak lagi dapat dibuka dan RSVP tidak lagi diterima.
           </p>
-          <div className="mt-4 text-left">
-            <FormulirKodeUndangan onKirim={bukaKode} />
-          </div>
         </div>
       ) : publik.data?.undangan ? (
         <div>
@@ -535,6 +492,12 @@ export function HalamanUndanganPublik({ tokenAwal }: { tokenAwal: string }) {
 
 // ---------- Panel pemilik acara: undangan digital ----------
 
+// Tautan langsung yang dibagikan ke tamu: diketuk, undangan langsung
+// terbuka — tamu tidak pernah diminta mengetik kode.
+function tautanUndangan(token: string): string {
+  return `${window.location.origin}/u/${token}`;
+}
+
 function pesanUndangan(namaTamu: string | null, token: string): string {
   return [
     "Assalamu'alaikum warahmatullahi wabarakatuh.",
@@ -544,11 +507,9 @@ function pesanUndangan(namaTamu: string | null, token: string): string {
       : "Bapak/Ibu/Saudara/i yang kami hormati,",
     "Kami mengundang kehadiran Bapak/Ibu/Saudara/i pada acara kami.",
     "",
-    "Buka undangan & isi konfirmasi kehadiran (RSVP) di aplikasi CATETAMU dengan kode undangan berikut — tanpa perlu login dan tanpa perlu akun:",
+    "Ketuk tautan berikut untuk membuka undangan dan mengisi konfirmasi kehadiran (RSVP) — tanpa perlu login dan tanpa perlu akun:",
     "",
-    token,
-    "",
-    `Caranya: buka CATETAMU, masuk ke menu Akun, lalu masukkan kode itu pada bagian "Buka Undangan Tamu". Atau tambahkan #u=${token} di ujung alamat aplikasi CATETAMU untuk langsung membuka undangan ini.`,
+    tautanUndangan(token),
     "",
     "Terima kasih atas perhatian dan doa restunya.",
   ].join("\n");
@@ -558,7 +519,13 @@ function tautanWhatsApp(pesan: string): string {
   return `https://wa.me/?text=${encodeURIComponent(pesan)}`;
 }
 
-function TombolSalinKode({ kode }: { kode: string }) {
+function TombolSalinKode({
+  kode,
+  label = "Salin Tautan",
+}: {
+  kode: string;
+  label?: string;
+}) {
   const [tersalin, setTersalin] = useState(false);
   const [gagal, setGagal] = useState(false);
   async function salin() {
@@ -578,11 +545,11 @@ function TombolSalinKode({ kode }: { kode: string }) {
         onClick={() => void salin()}
         className="rounded-lg bg-zamrud-gelap px-3 py-2 text-sm font-semibold text-di-atas-aksen"
       >
-        {tersalin ? "Tersalin" : "Salin Kode"}
+        {tersalin ? "Tersalin" : label}
       </button>
       {gagal && (
         <span className="text-xs text-bahaya">
-          Tidak dapat menyalin otomatis — salin manual dari kolom kode.
+          Tidak dapat menyalin otomatis — salin manual dari kolom di atas.
         </span>
       )}
     </span>
@@ -768,12 +735,12 @@ function BarisTamuUndangan({
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <input
           readOnly
-          aria-label={`Kode undangan personal ${tamu.nama}`}
-          value={tamu.token}
+          aria-label={`Tautan undangan personal ${tamu.nama}`}
+          value={tautanUndangan(tamu.token)}
           onFocus={(e) => e.target.select()}
-          className="min-w-0 flex-1 rounded-md border border-garis bg-paper px-2 py-1.5 font-mono text-xs tracking-wider"
+          className="min-w-0 flex-1 rounded-md border border-garis bg-paper px-2 py-1.5 font-mono text-xs"
         />
-        <TombolSalinKode kode={tamu.token} />
+        <TombolSalinKode kode={tautanUndangan(tamu.token)} label="Salin Tautan" />
         <a
           href={tautanWhatsApp(pesanUndangan(tamu.nama, tamu.token))}
           target="_blank"
@@ -865,7 +832,7 @@ function BarisTamuUndangan({
             onClick={() => buatUlang.mutate({ tamuId: tamu.id })}
             className="rounded-lg border border-garis px-3 py-1.5 disabled:opacity-50"
           >
-            Buat ulang kode personal
+            Buat ulang tautan personal
           </button>
           {yakinHapus ? (
             <button
@@ -1069,7 +1036,7 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
   const buatUlangUmum = useMutation({
     mutationFn: api.regenerateDigitalInvitationLink,
     onSuccess: () => {
-      setInfo("Kode undangan umum dibuat ulang — kode lama tidak berlaku lagi.");
+      setInfo("Tautan undangan umum dibuat ulang — tautan lama tidak berlaku lagi.");
       segarkan();
     },
     onError: (e) =>
@@ -1165,7 +1132,7 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
     >
       <h3 className="font-serif text-lg font-bold">Undangan Digital</h3>
       <p className="mt-1 text-sm text-redup leading-relaxed">
-        Buat undangan dari template pemilik server, bagikan kodenya lewat
+        Buat undangan dari template pemilik server, bagikan tautannya lewat
         WhatsApp, dan terima konfirmasi kehadiran (RSVP) dari tamu — tamu
         membuka undangan dan menjawab <strong>tanpa login</strong> dan
         tanpa akun CATETAMU. Setelah acara, tamu undangan dapat ditautkan
@@ -1351,24 +1318,27 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
         <>
           {/* Tautan umum */}
           <div className="mt-5 border-t border-garis pt-4">
-            <h4 className="font-semibold">Kode Undangan Umum</h4>
+            <h4 className="font-semibold">Tautan Undangan Umum</h4>
             <p className="mt-1 text-sm text-redup leading-relaxed">
-              Kode ini membuka undangan untuk siapa pun yang menerimanya
+              Tautan ini membuka undangan untuk siapa pun yang menerimanya
               (tamu mengisi namanya sendiri saat RSVP). Untuk tamu yang
-              sudah terdaftar namanya, pakai kode personal pada daftar tamu
-              di bawah agar undangan menyapa namanya. Kode hanya membuka
-              isi undangan — tidak pernah menampilkan nominal atau data
-              buku tamu.
+              sudah terdaftar namanya, pakai tautan personal pada daftar
+              tamu di bawah agar undangan menyapa namanya. Tautan hanya
+              membuka isi undangan — tidak pernah menampilkan nominal atau
+              data buku tamu.
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <input
                 readOnly
-                aria-label="Kode undangan umum acara ini"
-                value={undanganAda.token}
+                aria-label="Tautan undangan umum acara ini"
+                value={tautanUndangan(undanganAda.token)}
                 onFocus={(e) => e.target.select()}
-                className="min-w-0 flex-1 rounded-md border border-garis bg-paper px-3 py-2 font-mono tracking-widest"
+                className="min-w-0 flex-1 rounded-md border border-garis bg-paper px-3 py-2 font-mono text-sm"
               />
-              <TombolSalinKode kode={undanganAda.token} />
+              <TombolSalinKode
+                kode={tautanUndangan(undanganAda.token)}
+                label="Salin Tautan"
+              />
               <a
                 href={tautanWhatsApp(
                   pesanUndangan(null, undanganAda.token),
@@ -1409,7 +1379,7 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
                 onClick={() => buatUlangUmum.mutate({ acaraId })}
                 className="rounded-lg border border-garis px-3 py-1.5 disabled:opacity-50"
               >
-                Buat ulang kode (kode lama mati)
+                Buat ulang tautan (tautan lama mati)
               </button>
             </div>
           </div>

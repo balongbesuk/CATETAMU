@@ -703,9 +703,11 @@ export function App() {
   // sesi di bawah — bukan oleh penanda localStorage.
   const [tampilan, setTampilan] = useState<Tampilan>("depan");
   const [modeMasuk, setModeMasuk] = useState<"masuk" | "daftar">("masuk");
-  // Kode undangan digital publik (#u=KODE): tamu acara membuka undangan
-  // dan mengisi RSVP tanpa login — halaman publik mengambil alih layar.
-  // null = bukan mode publik; "" = mode publik tanpa kode (form kode).
+  // Kode undangan digital publik: tamu acara membuka undangan dan
+  // mengisi RSVP tanpa login — halaman publik mengambil alih layar.
+  // Dibuka lewat tautan langsung /u/<KODE> (tautan yang dibagikan), atau
+  // lewat pagar lokasi lama #u=KODE yang masih didukung. null = bukan
+  // mode publik; "" = mode publik tanpa kode (tautan tidak lengkap).
   const [tokenPublik, setTokenPublik] = useState<string | null>(null);
 
   // ---------- Gerbang login tunggal ----------
@@ -836,6 +838,16 @@ export function App() {
   // diarahkan ke halaman Masuk tunggal dulu (gerbang sesi); setelah
   // berhasil masuk, menu Akun dibuka dengan kodenya terisi.
   useEffect(() => {
+    // Tautan undangan digital langsung: /u/<KODE> (tautan yang
+    // dibagikan ke tamu). Server mandiri mengembalikan index.html
+    // untuk path apa pun, jadi rute ini sampai ke SPA apa adanya.
+    const cocokJalur =
+      window.location.pathname.match(/^\/u\/([A-Za-z0-9]+)\/?$/);
+    if (cocokJalur?.[1]) {
+      setTokenPublik(cocokJalur[1].toUpperCase());
+      return;
+    }
+    // Tautan lama #u=KODE tetap didukung.
     const cocokPublik = window.location.hash.match(/#u=([A-Za-z0-9]*)/);
     if (cocokPublik) {
       setTokenPublik((cocokPublik[1] ?? "").toUpperCase());
