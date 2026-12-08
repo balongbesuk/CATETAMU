@@ -3331,13 +3331,12 @@ export const Actions = {
 
   getSettings: defineAction({
     description:
-      "Pengaturan CATETAMU: batas scan gratis dan pemakaiannya, definisi paket berbayar, rekening tujuan transfer, dan status API key OCR per penyedia (tersamarkan). Pemakaian scan dan langganan mengikuti keluarga milik akun yang login (atau keluarga bawaan tanpa login).",
+      "Pengaturan CATETAMU: batas scan gratis dan pemakaiannya, definisi paket berbayar, dan status API key OCR per penyedia (tersamarkan). Rekening tujuan transfer sengaja tidak ada di sini — aksi publik ini bisa dibaca siapa saja; rekening hanya lewat getRekeningTujuan yang butuh login. Pemakaian scan dan langganan mengikuti keluarga milik akun yang login (atau keluarga bawaan tanpa login).",
     request: z.object({ ...sesiOpsional }),
     response: z.object({
       batasScanGratis: z.number(),
       scanTerpakai: z.number(),
       paket: z.array(paketSchema),
-      rekening: rekeningSchema,
       langganan: z.array(langgananRingkas),
       apiKeys: z.array(
         z.object({
@@ -3352,12 +3351,11 @@ export const Actions = {
       const db = ctx.db<typeof schema>();
       const pengguna = await penggunaDariSesi(db, args.tokenSesi);
       const rumah = pengguna ? pengguna.keluargaId : KELUARGA;
-      const [batas, terpakai, paket, rekening, kredRows, langganan] =
+      const [batas, terpakai, paket, kredRows, langganan] =
         await Promise.all([
           batasScanGratis(db),
           scanTerpakai(db, rumah),
           daftarPaket(db),
-          rekeningTujuan(db),
           db.select().from(schema.kredensialOcr),
           daftarLangganan(db, rumah),
         ]);
@@ -3367,7 +3365,6 @@ export const Actions = {
         batasScanGratis: batas,
         scanTerpakai: terpakai,
         paket,
-        rekening,
         langganan,
         apiKeys: penyediaList.map((p) => {
           const kunci = perPenyedia.get(p);
@@ -3379,6 +3376,27 @@ export const Actions = {
           };
         }),
       };
+    },
+  }),
+
+  // Rekening tujuan transfer untuk pengajuan pembelian paket. Sengaja
+  // aksi terpisah dari getSettings: gerbang di standalone/server.ts
+  // menolak aksi ini tanpa sesi login yang sah (atau cookie pemilik),
+  // dan handler di bawah memeriksa sekali lagi.
+  getRekeningTujuan: defineAction({
+    description:
+      "Rekening tujuan transfer untuk pengajuan pembelian paket. Hanya untuk akun yang sudah masuk atau pemilik aplikasi.",
+    request: z.object({ ...sesiOpsional }),
+    response: rekeningSchema,
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const pengguna = await penggunaDariSesi(db, args.tokenSesi);
+      const pemilik =
+        (ctx as unknown as { pemilik?: unknown }).pemilik === true;
+      if (!pengguna && !pemilik) {
+        throw new Error("Silakan masuk terlebih dahulu.");
+      }
+      return rekeningTujuan(db);
     },
   }),
 

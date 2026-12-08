@@ -256,6 +256,7 @@ const BATAS_LAJU: Record<string, { maks: number; jendelaMs: number }> = {
   scanPhoto: { maks: 30, jendelaMs: 60 * 60_000 },
   reextractDraft: { maks: 30, jendelaMs: 60 * 60_000 },
   submitRsvp: { maks: 30, jendelaMs: 60 * 60_000 },
+  getPublicInvitation: { maks: 30, jendelaMs: 60 * 60_000 },
   pemilik: { maks: 5, jendelaMs: 60_000 },
   "ringkasan-dashboard": { maks: 30, jendelaMs: 60 * 60_000 },
 };

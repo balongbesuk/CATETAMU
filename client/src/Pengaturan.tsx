@@ -17,6 +17,7 @@ parseNominal,
 const FIELDS = actionFields<typeof Actions>();
 
 type PengaturanData = ApiResponse<typeof api, "getSettings">;
+type Rekening = ApiResponse<typeof api, "getRekeningTujuan">;
 type Paket = PengaturanData["paket"][number];
 type Langganan = PengaturanData["langganan"][number];
 type AcaraPilihan = ApiResponse<typeof api, "getDashboard">["acara"][number];
@@ -232,7 +233,7 @@ function FormulirBeli({
 }: {
   paket: Paket;
   acaraList: AcaraPilihan[];
-  rekening: PengaturanData["rekening"];
+  rekening: Rekening;
   onBatal: () => void;
   onTerkirim: () => void;
 }) {
@@ -481,6 +482,12 @@ export function AturPaketPemilik() {
     queryKey: ["settings"],
     queryFn: () => api.getSettings({}),
   });
+  // Rekening tidak lagi ada di getSettings (publik) — diambil lewat aksi
+  // khusus yang butuh login/cookie pemilik, supaya tidak terbaca publik.
+  const rekeningQ = useQuery({
+    queryKey: ["rekening"],
+    queryFn: () => api.getRekeningTujuan({}),
+  });
   const dash = useQuery({
     queryKey: ["dashboard"],
     queryFn: () => api.getDashboard({}),
@@ -494,12 +501,17 @@ export function AturPaketPemilik() {
   const [suksesPaket, setSuksesPaket] = useState("");
 
   useEffect(() => {
+    if (rekeningQ.data) {
+      setBank(rekeningQ.data.bank);
+      setNomorRek(rekeningQ.data.nomor);
+      setAtasNama(rekeningQ.data.atasNama);
+    }
+  }, [rekeningQ.data]);
+
+  useEffect(() => {
     if (pengaturan.data) {
       setBatasTeks(String(pengaturan.data.batasScanGratis));
       setPaketEdit(pengaturan.data.paket);
-      setBank(pengaturan.data.rekening.bank);
-      setNomorRek(pengaturan.data.rekening.nomor);
-      setAtasNama(pengaturan.data.rekening.atasNama);
     }
   }, [pengaturan.data]);
 
@@ -516,8 +528,11 @@ export function AturPaketPemilik() {
       ),
   });
 
-  if (pengaturan.isPending) return <p role="status">Memuat pengaturan paket…</p>;
-  if (pengaturan.error || !pengaturan.data) {
+  // Jangan render formulir sebelum rekening termuat: menyimpan dengan
+  // kolom rekening kosong akan menghapus rekening yang sudah tersimpan.
+  if (pengaturan.isPending || rekeningQ.isPending)
+    return <p role="status">Memuat pengaturan paket…</p>;
+  if (pengaturan.error || !pengaturan.data || rekeningQ.error || !rekeningQ.data) {
     return <PesanGagal pesan="Pengaturan paket belum dapat dimuat. Coba lagi." />;
   }
   const data = pengaturan.data;
@@ -711,11 +726,16 @@ export function PengaturanServer() {
     queryKey: ["settings"],
     queryFn: () => api.getSettings({}),
   });
+  const rekeningQ = useQuery({
+    queryKey: ["rekening"],
+    queryFn: () => api.getRekeningTujuan({}),
+  });
   if (pengaturan.isPending) return <p role="status">Memuat pengaturan server…</p>;
   if (pengaturan.error || !pengaturan.data) {
     return <PesanGagal pesan="Pengaturan server belum dapat dimuat. Coba lagi." />;
   }
   const data = pengaturan.data;
+  const rekening = rekeningQ.data;
   const persen =
     data.batasScanGratis > 0
       ? Math.min(100, Math.round((data.scanTerpakai / data.batasScanGratis) * 100))
@@ -749,11 +769,19 @@ export function PengaturanServer() {
           />
         </div>
       </section>
-      {data.rekening.nomor ? (
+      {rekeningQ.isPending ? (
+        <p className="mt-3 text-sm text-redup">
+          Memuat rekening tujuan transfer…
+        </p>
+      ) : rekeningQ.error || !rekening ? (
+        <p className="mt-3 text-sm text-redup">
+          Rekening tujuan transfer belum dapat dimuat.
+        </p>
+      ) : rekening.nomor ? (
         <p className="mt-3 rounded-lg bg-paper p-3 text-sm">
-          Transfer ke: <strong>{data.rekening.bank}</strong> ·{" "}
-          <strong>{data.rekening.nomor}</strong> a.n.{" "}
-          <strong>{data.rekening.atasNama}</strong>
+          Transfer ke: <strong>{rekening.bank}</strong> ·{" "}
+          <strong>{rekening.nomor}</strong> a.n.{" "}
+          <strong>{rekening.atasNama}</strong>
         </p>
       ) : (
         <p className="mt-3 text-sm text-redup">
@@ -784,6 +812,12 @@ export function HalamanPengaturan({
   const pengaturan = useQuery({
     queryKey: ["settings"],
     queryFn: () => api.getSettings({}),
+  });
+  // Rekening tidak lagi ada di getSettings (publik) — diambil lewat aksi
+  // khusus yang butuh login, untuk ditampilkan di formulir pembelian.
+  const rekeningQ = useQuery({
+    queryKey: ["rekening"],
+    queryFn: () => api.getRekeningTujuan({}),
   });
   const dash = useQuery({
     queryKey: ["dashboard"],
@@ -967,7 +1001,7 @@ export function HalamanPengaturan({
             key={paketDibeli.nama}
             paket={paketDibeli}
             acaraList={acaraList}
-            rekening={data.rekening}
+            rekening={rekeningQ.data ?? { bank: "", nomor: "", atasNama: "" }}
             onBatal={() => setPaketDibeli(null)}
             onTerkirim={() => {
               setPaketDibeli(null);
@@ -980,11 +1014,19 @@ export function HalamanPengaturan({
             }}
           />
         )}
-        {data.rekening.nomor ? (
+        {rekeningQ.isPending ? (
+          <p className="mt-3 text-sm text-redup">
+            Memuat rekening tujuan transfer…
+          </p>
+        ) : rekeningQ.error || !rekeningQ.data ? (
+          <p className="mt-3 text-sm text-redup">
+            Rekening tujuan transfer belum dapat dimuat.
+          </p>
+        ) : rekeningQ.data.nomor ? (
           <p className="mt-3 rounded-lg bg-paper p-3 text-sm">
-            Transfer ke: <strong>{data.rekening.bank}</strong> ·{" "}
-            <strong>{data.rekening.nomor}</strong> a.n.{" "}
-            <strong>{data.rekening.atasNama}</strong>
+            Transfer ke: <strong>{rekeningQ.data.bank}</strong> ·{" "}
+            <strong>{rekeningQ.data.nomor}</strong> a.n.{" "}
+            <strong>{rekeningQ.data.atasNama}</strong>
           </p>
         ) : (
           <p className="mt-3 text-sm text-redup">
