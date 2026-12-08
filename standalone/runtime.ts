@@ -24,7 +24,10 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-export type AmbilKunciOcr = () => Promise<Map<string, string>>;
+export type AmbilKunciOcr = () => Promise<{
+  kunci: Map<string, string>;
+  nonaktif: Set<string>;
+}>;
 
 interface BarisMentah {
   nama: string;
@@ -650,9 +653,15 @@ export function buatInference(ambilKunciOcr: AmbilKunciOcr) {
         throw new Error("Permintaan baca foto tidak membawa gambar.");
       }
       const timeoutMs = (options.timeout_secs ?? 120) * 1000;
-      const kunciDb = await ambilKunciOcr().catch(() => new Map<string, string>());
+      const { kunci: kunciDb, nonaktif } = await ambilKunciOcr().catch(
+        () => ({ kunci: new Map<string, string>(), nonaktif: new Set<string>() }),
+      );
+      // Penyedia nonaktif dilewati seolah kuncinya tidak ada — berlaku
+      // juga untuk kunci dari variabel lingkungan, bukan hanya dari DB.
       const kunciDari = (penyedia: string, env: string | undefined) =>
-        kunciDb.get(penyedia) ?? (env && env.trim() ? env.trim() : undefined);
+        nonaktif.has(penyedia)
+          ? undefined
+          : (kunciDb.get(penyedia) ?? (env && env.trim() ? env.trim() : undefined));
       const datalab = kunciDari("datalab", process.env.DATALAB_API_KEY);
       const gemini = kunciDari("gemini", process.env.GEMINI_API_KEY);
       const vision = kunciDari("google_vision", process.env.GOOGLE_VISION_API_KEY);

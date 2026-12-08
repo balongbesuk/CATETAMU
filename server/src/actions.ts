@@ -770,6 +770,26 @@ async function simpanPengaturan(db: Db, kunci: string, nilai: string) {
     });
 }
 
+// Penyedia OCR yang dimatikan pemilik (disimpan sebagai JSON di
+// pengaturan, kunci "penyedia_ocr_nonaktif_json"). Default: tidak ada
+// yang dimatikan. Nilai rusak dibaca sebagai kosong.
+async function penyediaOcrNonaktif(db: Db): Promise<Set<string>> {
+  const mentah = await ambilPengaturan(db, "penyedia_ocr_nonaktif_json");
+  if (!mentah) return new Set();
+  try {
+    const parsed: unknown = JSON.parse(mentah);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(
+      parsed.filter(
+        (p): p is string =>
+          p === "datalab" || p === "gemini" || p === "google_vision",
+      ),
+    );
+  } catch {
+    return new Set();
+  }
+}
+
 async function batasScanGratis(db: Db): Promise<number> {
   const mentah = await ambilPengaturan(db, "batas_scan_gratis");
   const n = mentah ? Number.parseInt(mentah, 10) : NaN;
@@ -3657,6 +3677,7 @@ export const Actions = {
           label: z.string(),
           tersimpan: z.boolean(),
           samaran: z.string().nullable(),
+          aktif: z.boolean(),
         }),
       ),
     }),
@@ -3664,13 +3685,14 @@ export const Actions = {
       const db = ctx.db<typeof schema>();
       const pengguna = await penggunaDariSesi(db, args.tokenSesi);
       const rumah = pengguna ? pengguna.keluargaId : KELUARGA;
-      const [batas, terpakai, paket, kredRows, langganan] =
+      const [batas, terpakai, paket, kredRows, langganan, nonaktif] =
         await Promise.all([
           batasScanGratis(db),
           scanTerpakai(db, rumah),
           daftarPaket(db),
           db.select().from(schema.kredensialOcr),
           daftarLangganan(db, rumah),
+          penyediaOcrNonaktif(db),
         ]);
       const perPenyedia = new Map(
         await Promise.all(
@@ -3696,6 +3718,7 @@ export const Actions = {
               kunci !== undefined && kunci !== null
                 ? samarkanKunci(kunci)
                 : null,
+            aktif: !nonaktif.has(p),
           };
         }),
       };
@@ -3783,6 +3806,30 @@ export const Actions = {
       await db
         .delete(schema.kredensialOcr)
         .where(eq(schema.kredensialOcr.penyedia, args.penyedia));
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  setPenyediaOcrAktif: defineAction({
+    description:
+      "Pemilik mengaktifkan/menonaktifkan satu penyedia OCR. Penyedia yang nonaktif dilewati rantai OCR (seolah kuncinya tidak ada); menonaktifkan Datalab membuat Gemini menjadi yang pertama dipakai. Default semua aktif.",
+    request: z.object({
+      penyedia: z.enum(["datalab", "gemini", "google_vision"]),
+      aktif: z.boolean(),
+    }),
+    response: z.object({ ok: z.boolean() }),
+    async handler(ctx, args) {
+      wajibPemilik(ctx);
+      const db = ctx.db<typeof schema>();
+      const nonaktif = await penyediaOcrNonaktif(db);
+      if (args.aktif) nonaktif.delete(args.penyedia);
+      else nonaktif.add(args.penyedia);
+      await simpanPengaturan(
+        db,
+        "penyedia_ocr_nonaktif_json",
+        JSON.stringify([...nonaktif]),
+      );
       ctx.invalidateQueries();
       return { ok: true };
     },

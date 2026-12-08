@@ -410,13 +410,46 @@ function BagianApiKey({
     onError: (e) =>
       setGalat(e instanceof Error ? e.message : "Key gagal dihapus."),
   });
+  const toggleAktif = useMutation({
+    mutationFn: api.setPenyediaOcrAktif,
+    onSuccess: (_d, v) => {
+      setSukses(
+        v.aktif
+          ? `${item.label} diaktifkan.`
+          : `${item.label} dinonaktifkan — scan akan memakai penyedia aktif berikutnya.`,
+      );
+      void queryClient.invalidateQueries({ queryKey: ["settings"] });
+    },
+    onError: (e) =>
+      setGalat(e instanceof Error ? e.message : "Status gagal diubah."),
+  });
 
   return (
-    <div className="rounded-xl border border-garis bg-lembar p-4">
+    <div
+      className={`rounded-xl border border-garis bg-lembar p-4${item.aktif ? "" : " opacity-60"}`}
+    >
       <div className="flex items-baseline justify-between gap-3">
         <h4 className="font-serif font-semibold">{item.label}</h4>
-        <span className="text-sm text-redup">
-          {item.tersimpan ? `Tersimpan · ${item.samaran}` : "Belum diisi"}
+        <span className="flex items-baseline gap-2">
+          <span className="text-sm text-redup">
+            {item.tersimpan ? `Tersimpan · ${item.samaran}` : "Belum diisi"}
+            {item.aktif ? "" : " · Nonaktif"}
+          </span>
+          <button
+            type="button"
+            disabled={toggleAktif.isPending}
+            onClick={() => {
+              setGalat("");
+              setSukses("");
+              toggleAktif.mutate({
+                penyedia: item.penyedia,
+                aktif: !item.aktif,
+              });
+            }}
+            className="rounded-lg border border-garis px-3 py-1 text-sm disabled:opacity-50"
+          >
+            {item.aktif ? "Nonaktifkan" : "Aktifkan"}
+          </button>
         </span>
       </div>
       <p className="mt-1 text-sm text-redup">{PANDUAN_KEY[item.penyedia]}</p>

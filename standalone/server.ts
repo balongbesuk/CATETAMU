@@ -126,7 +126,10 @@ const clientDb = createClient({ url: `file:${join(DIR_DATA, "catetamu.db")}` });
 const migrasiBaru = await jalankanMigrasi(clientDb, join(DIR_INDUK, "drizzle"));
 const db = drizzle(clientDb, { schema });
 
-async function ambilKunciOcr(): Promise<Map<string, string>> {
+async function ambilKunciOcr(): Promise<{
+  kunci: Map<string, string>;
+  nonaktif: Set<string>;
+}> {
   const baris = await db.select().from(schema.kredensialOcr);
   const hasil = new Map<string, string>();
   for (const b of baris) {
@@ -143,7 +146,26 @@ async function ambilKunciOcr(): Promise<Map<string, string>> {
     }
     hasil.set(b.penyedia, jelas);
   }
-  return hasil;
+  // Penyedia nonaktif tetap ada di map, tapi buatInference mengabaikannya
+  // (termasuk kunci dari variabel lingkungan) — lihat runtime.ts.
+  const nonaktif = new Set<string>();
+  const mentah = await db
+    .select()
+    .from(schema.pengaturan)
+    .where(eq(schema.pengaturan.kunci, "penyedia_ocr_nonaktif_json"));
+  try {
+    const parsed: unknown = JSON.parse(mentah[0]?.nilai ?? "[]");
+    if (Array.isArray(parsed)) {
+      for (const p of parsed) {
+        if (p === "datalab" || p === "gemini" || p === "google_vision") {
+          nonaktif.add(p);
+        }
+      }
+    }
+  } catch {
+    // Nilai rusak: anggap tidak ada yang nonaktif.
+  }
+  return { kunci: hasil, nonaktif };
 }
 
 const ctx = buatCtx({ db, dirFiles: DIR_FILES, ambilKunciOcr });
@@ -166,6 +188,7 @@ const AKSI_PEMILIK = new Set([
   "updatePlanSettings",
   "saveApiKey",
   "deleteApiKey",
+  "setPenyediaOcrAktif",
   "approvePurchaseRequest",
   "rejectPurchaseRequest",
   "grantPlan",
@@ -843,9 +866,16 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, async () => {
-  const kunciDb = await ambilKunciOcr().catch(() => new Map<string, string>());
-  const adaKunci = (p: string, env: string | undefined) =>
-    kunciDb.has(p) || (env !== undefined && env.trim().length > 0);
+  const { kunci: kunciDb, nonaktif } = await ambilKunciOcr().catch(() => ({
+    kunci: new Map<string, string>(),
+    nonaktif: new Set<string>(),
+  }));
+  const statusOcr = (p: string, env: string | undefined) =>
+    nonaktif.has(p)
+      ? "nonaktif"
+      : kunciDb.has(p) || (env !== undefined && env.trim().length > 0)
+        ? "siap"
+        : "belum ada key";
   console.log("CATETAMU versi mandiri berjalan.");
   console.log(`  Alamat      : http://${HOST}:${PORT}`);
   console.log(`  Database    : ${join(DIR_DATA, "catetamu.db")}`);
@@ -854,7 +884,7 @@ server.listen(PORT, HOST, async () => {
     console.log(`  Migrasi baru: ${migrasiBaru.join(", ")}`);
   }
   console.log(
-    `  OCR         : Datalab ${adaKunci("datalab", process.env.DATALAB_API_KEY) ? "siap" : "belum ada key"} · Gemini ${adaKunci("gemini", process.env.GEMINI_API_KEY) ? "siap" : "belum ada key"} · Google Vision ${adaKunci("google_vision", process.env.GOOGLE_VISION_API_KEY) ? "siap" : "belum ada key"}`,
+    `  OCR         : Datalab ${statusOcr("datalab", process.env.DATALAB_API_KEY)} · Gemini ${statusOcr("gemini", process.env.GEMINI_API_KEY)} · Google Vision ${statusOcr("google_vision", process.env.GOOGLE_VISION_API_KEY)}`,
   );
   if (KUNCI_PEMILIK) {
     console.log(
