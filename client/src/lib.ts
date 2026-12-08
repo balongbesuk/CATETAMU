@@ -205,13 +205,17 @@ export async function bukaModePemilik(kunciPemilik: string): Promise<boolean> {
   // pemilik dari respons 302 harus tersimpan dulu sebelum halaman
   // dimuat ulang; mengikuti redirect di dalam fetch membuat cookie
   // belum tentu terbaca gerbang sesi pada pemuatan pertama.
+  // Perhatian: dengan redirect manual, respons 302 sampai sebagai
+  // "opaqueredirect" yang statusnya 0, bukan 302 — jadi yang diperiksa
+  // tipenya, bukan statusnya. Mengecek status membuat kunci yang benar
+  // pun dilaporkan "tidak cocok" padahal cookie sudah tersetel.
   const resp = await fetch("/pemilik", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ kunci }),
     redirect: "manual",
   });
-  if (resp.status !== 302) return false;
+  if (resp.type !== "opaqueredirect") return false;
   window.location.assign("/");
   return true;
 }
