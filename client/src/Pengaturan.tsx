@@ -294,7 +294,7 @@ function FormulirBeli({
         {LABEL_JENIS_PAKET[paket.jenis]}
         {paket.masaHari ? ` · berlaku ${paket.masaHari} hari` : ""} ·{" "}
         {paket.harga === null
-          ? "Harga belum diatur oleh pemilik aplikasi — pengajuan tetap dapat dikirim, pemilik yang memastikan nominalnya."
+          ? "Harga paket ini belum diatur — kirim pengajuan dan pemilik akan menghubungimu dengan nominalnya sebelum kamu transfer."
           : formatRupiah(paket.harga)}
       </p>
       {rekening.nomor ? (
@@ -375,7 +375,7 @@ function FormulirBeli({
       </div>
       <p className="mt-2 text-sm text-redup">
         Setelah dikirim, pengajuan menunggu verifikasi pemilik aplikasi.
-        Paket aktif begitu pemilik menyetujui transfermu.
+        Paket aktif begitu pemilik menyetujui.
       </p>
     </div>
   );
@@ -958,8 +958,10 @@ export function HalamanPengaturan({
         <h3 className="font-serif text-xl font-bold">Paket Berbayar</h3>
         <p className="mt-1 text-sm text-redup">
           Pembayaran dilakukan via transfer bank dan diverifikasi manual
-          oleh pemilik aplikasi. Transfer dulu, lalu ajukan pembelian dari
-          tombol pada paket — paket aktif setelah pemilik menyetujui.
+          oleh pemilik aplikasi. Ajukan pembelian dari tombol pada paket —
+          bila harga belum diatur, pemilik akan menghubungimu dengan
+          nominalnya sebelum kamu transfer. Paket aktif setelah pemilik
+          menyetujui.
         </p>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           {data.paket.map((p) => (
@@ -986,7 +988,7 @@ export function HalamanPengaturan({
                 }}
                 className="mt-3 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen"
               >
-                Beli Paket Ini
+                {p.harga === null ? "Ajukan pembelian" : "Beli Paket Ini"}
               </button>
             </div>
           ))}
@@ -1044,8 +1046,8 @@ export function HalamanPengaturan({
         )}
         {permintaanQ.data && permintaan.length === 0 && (
           <p className="mt-1 text-sm text-redup">
-            Belum ada permintaan pembelian. Ajukan dari tombol Beli pada
-            paket di atas setelah transfer.
+            Belum ada permintaan pembelian. Ajukan dari tombol pada paket
+            di atas.
           </p>
         )}
         {galatBatal && <PesanGagal pesan={galatBatal} />}

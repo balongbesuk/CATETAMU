@@ -334,7 +334,7 @@ export function HalamanDepan({
                   onClick={onBukaPembelian}
                   className="mt-4 w-full rounded-xl bg-zamrud-gelap px-4 py-2.5 font-semibold text-di-atas-aksen"
                 >
-                  Pilih paket ini
+                  {p.harga === null ? "Ajukan pembelian" : "Pilih paket ini"}
                 </button>
               </article>
             ))}

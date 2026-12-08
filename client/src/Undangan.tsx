@@ -245,6 +245,54 @@ function PesanTautanBermasalah({ galat }: { galat: string }) {
   );
 }
 
+// Jawaban RSVP tautan umum disimpan di perangkat tamu sendiri (tanpa
+// login, tanpa mengubah server): buka ulang tautan menampilkan jawaban
+// yang sudah tercatat, bukan form kosong. Tautan personal tidak memakai
+// ini — jawabannya sudah datang dari server lewat `tamu`.
+type JawabanRsvpTersimpan = {
+  nama: string;
+  alamat: string;
+  status: "hadir" | "tidak_hadir" | "belum_pasti";
+  jumlah: string;
+  pesan: string;
+};
+
+function kunciJawabanRsvp(token: string) {
+  return `catetamu_rsvp_umum_${token}`;
+}
+
+function bacaJawabanRsvp(token: string): JawabanRsvpTersimpan | null {
+  try {
+    const mentah = localStorage.getItem(kunciJawabanRsvp(token));
+    if (!mentah) return null;
+    const j = JSON.parse(mentah) as Partial<JawabanRsvpTersimpan>;
+    if (typeof j.nama !== "string" || !j.nama.trim()) return null;
+    if (
+      j.status !== "hadir" &&
+      j.status !== "tidak_hadir" &&
+      j.status !== "belum_pasti"
+    )
+      return null;
+    return {
+      nama: j.nama,
+      alamat: typeof j.alamat === "string" ? j.alamat : "",
+      status: j.status,
+      jumlah: typeof j.jumlah === "string" && j.jumlah ? j.jumlah : "1",
+      pesan: typeof j.pesan === "string" ? j.pesan : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function simpanJawabanRsvp(token: string, j: JawabanRsvpTersimpan) {
+  try {
+    localStorage.setItem(kunciJawabanRsvp(token), JSON.stringify(j));
+  } catch {
+    // Penyimpanan penuh / mode privat: jawaban tetap tercatat di server.
+  }
+}
+
 function FormulirRsvp({
   token,
   publik,
@@ -254,15 +302,27 @@ function FormulirRsvp({
 }) {
   const queryClient = useQueryClient();
   const tamu = publik.tamu;
+  // Tautan umum saja: jawaban yang pernah terkirim dari perangkat ini.
+  const [jawabanTersimpan, setJawabanTersimpan] =
+    useState<JawabanRsvpTersimpan | null>(() =>
+      tamu ? null : bacaJawabanRsvp(token),
+    );
+  const [mengubahJawaban, setMengubahJawaban] = useState(false);
   const [status, setStatus] = useState<"hadir" | "tidak_hadir" | "belum_pasti">(
-    tamu && tamu.rsvpStatus !== "belum" ? tamu.rsvpStatus : "hadir",
+    tamu && tamu.rsvpStatus !== "belum"
+      ? tamu.rsvpStatus
+      : (jawabanTersimpan?.status ?? "hadir"),
   );
   const [jumlah, setJumlah] = useState(
-    tamu?.rsvpJumlah ? String(tamu.rsvpJumlah) : "1",
+    tamu?.rsvpJumlah
+      ? String(tamu.rsvpJumlah)
+      : (jawabanTersimpan?.jumlah ?? "1"),
   );
-  const [pesan, setPesan] = useState(tamu?.rsvpPesan ?? "");
-  const [nama, setNama] = useState("");
-  const [alamat, setAlamat] = useState("");
+  const [pesan, setPesan] = useState(
+    tamu?.rsvpPesan ?? jawabanTersimpan?.pesan ?? "",
+  );
+  const [nama, setNama] = useState(jawabanTersimpan?.nama ?? "");
+  const [alamat, setAlamat] = useState(jawabanTersimpan?.alamat ?? "");
   const [galat, setGalat] = useState("");
   const [terkirim, setTerkirim] = useState<null | {
     nama: string;
@@ -274,6 +334,20 @@ function FormulirRsvp({
     onSuccess: (d) => {
       setTerkirim({ nama: d.tamuNama, status: d.status });
       setGalat("");
+      if (!tamu) {
+        // Ingat jawaban di perangkat ini; nama memakai nama yang
+        // dikembalikan server (nama tamu yang dicocokkan), supaya
+        // pengiriman ulang mengubah jawaban yang sama, bukan duplikat.
+        const jawaban: JawabanRsvpTersimpan = {
+          nama: d.tamuNama,
+          alamat: alamat.trim(),
+          status: d.status,
+          jumlah,
+          pesan: pesan.trim(),
+        };
+        simpanJawabanRsvp(token, jawaban);
+        setJawabanTersimpan(jawaban);
+      }
       void queryClient.invalidateQueries({
         queryKey: ["undanganPublik", token],
       });
@@ -324,6 +398,46 @@ function FormulirRsvp({
         >
           Ubah jawaban
         </button>
+      </section>
+    );
+  }
+
+  if (!tamu && jawabanTersimpan && !mengubahJawaban) {
+    return (
+      <section
+        aria-label="Jawaban RSVP tersimpan"
+        className="mt-4 rounded-xl border border-garis bg-lembar p-4 text-center"
+      >
+        <p className="font-serif text-xl font-bold">
+          Kamu sudah menjawab sebagai {jawabanTersimpan.nama}
+        </p>
+        <p className="mt-1 text-sm leading-relaxed">
+          Jawabanmu:{" "}
+          <strong>
+            {LABEL_RSVP[jawabanTersimpan.status] ?? jawabanTersimpan.status}
+          </strong>
+          {jawabanTersimpan.status === "hadir" &&
+            ` · ${jawabanTersimpan.jumlah} orang`}
+          {jawabanTersimpan.pesan ? ` · “${jawabanTersimpan.pesan}”` : ""}
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            // Isi form dengan jawaban tersimpan, bukan form kosong.
+            setNama(jawabanTersimpan.nama);
+            setAlamat(jawabanTersimpan.alamat);
+            setStatus(jawabanTersimpan.status);
+            setJumlah(jawabanTersimpan.jumlah);
+            setPesan(jawabanTersimpan.pesan);
+            setMengubahJawaban(true);
+          }}
+          className="mt-3 rounded-lg border border-garis px-4 py-2 font-semibold"
+        >
+          Ubah jawaban
+        </button>
+        <p className="mt-2 text-xs text-redup">
+          Jawaban ini tersimpan di perangkat ini saja.
+        </p>
       </section>
     );
   }
