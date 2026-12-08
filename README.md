@@ -2,7 +2,7 @@
 
 CATETAMU adalah aplikasi web untuk mencatat buku tamu acara, seperti hajatan, khitanan, pernikahan, dan ulang tahun. Foto halaman buku tamu tulisan tangan dipindai menjadi data Nama, Alamat, dan Nominal, sehingga nominal yang pernah diberikan seseorang pada acara sebelumnya dapat diketahui tanpa menebak.
 
-Dokumentasi produk lengkap tersedia pada [`docs/PRD.md`](docs/PRD.md) (PRD v1.9). Acuan tampilan tersedia pada [`docs/desain/`](docs/desain/).
+Dokumentasi produk lengkap tersedia pada [`docs/PRD.md`](docs/PRD.md) (PRD v1.9; beberapa perubahan terbaru — PWA, keamanan, auto-scroll — belum masuk PRD). Acuan tampilan tersedia pada [`docs/desain/`](docs/desain/).
 
 ## Fitur
 
@@ -19,15 +19,16 @@ Dokumentasi produk lengkap tersedia pada [`docs/PRD.md`](docs/PRD.md) (PRD v1.9)
 - **Gerbang masuk tunggal**: pengguna yang belum masuk diarahkan ke satu halaman Masuk. Setelah masuk, seluruh menu dapat dibuka tanpa diminta masuk berulang kali.
 - **Menu terpisah**: pemilik aplikasi hanya melihat menu pemilik; pengguna keluarga hanya melihat menu keluarga.
 - **Tema gelap dan terang**: tampilan dapat diganti melalui tombol tema; pilihan tersimpan dan berlaku pada semua halaman.
+- **PWA**: aplikasi dapat dipasang ke layar utama telepon genggam dan dibuka seperti aplikasi biasa.
 - **Fasilitas pemilik**: dasbor pemilik, manajemen keluarga, permohonan langganan (setujui dan aktifkan, atau tolak dengan alasan), paket dan harga, pengelolaan kunci API OCR server, templat undangan, pengumuman, laporan, dan tiket bantuan. Data keluarga hanya dilihat dengan persetujuan pemilik akun.
 
 ## Cara Menggunakan
 
-Aplikasi digunakan melalui peramban pada telepon genggam atau komputer, tanpa instalasi.
+Aplikasi digunakan melalui peramban pada telepon genggam atau komputer, tanpa instalasi. Di telepon genggam, pilih "Pasang aplikasi"/"Tambahkan ke layar utama" dari menu peramban untuk memasangnya.
 
 1. **Daftar atau masuk** pada halaman depan. Satu akun digunakan oleh satu keluarga. Pengguna yang belum masuk diarahkan ke satu halaman Masuk; setelah masuk, seluruh menu dapat dibuka tanpa diminta masuk berulang kali. Pemilik aplikasi masuk melalui Panel Pemilik (lihat Langkah 4 dan 7 pada Cara Memasang).
 2. **Buat acara**: buka menu Acara, lalu buat acara baru dengan nama, jenis, tanggal, dan lokasi.
-3. **Pindai foto**: dari detail acara, pilih **Pindai Foto**, lalu pilih foto halaman buku tamu. Periksa dan koreksi Nama, Alamat, dan Nominal pada draf, kemudian pilih **Konfirmasi & Simpan**. Draf yang belum dikonfirmasi dapat dibuka kembali melalui "Draf Scan Belum Dikonfirmasi".
+3. **Pindai foto**: dari detail acara, pilih **Pindai Foto**, lalu pilih foto halaman buku tamu. Bila belum ada acara, tombol Pindai Foto menampilkan peringatan dan tombol Buat Acara; setelah acara dibuat, panel pindai langsung terbuka. Periksa dan koreksi Nama, Alamat, dan Nominal pada draf, kemudian pilih **Konfirmasi & Simpan**. Draf yang belum dikonfirmasi dapat dibuka kembali melalui "Draf Scan Belum Dikonfirmasi".
 4. **Tambah manual**: isi Nama, Alamat, dan Nominal, misalnya untuk amplop atau transfer bank.
 5. **Cari dan rangkuman**: cari tamu berdasarkan nama atau alamat. Rangkuman menampilkan total nominal per orang lintas acara.
 6. **Undangan digital**: buat undangan dari templat, bagikan kodenya melalui WhatsApp, dan tamu mengisi RSVP tanpa akun.
@@ -64,7 +65,7 @@ bun install
 bun run build
 ```
 
-Basis data SQLite lokal (`standalone/data/catetamu.db`) dibuat dan migrasinya (0001–0007) diterapkan secara otomatis saat server pertama kali dijalankan.
+Basis data SQLite lokal (`standalone/data/catetamu.db`) dibuat dan migrasinya (0001–0008) diterapkan secara otomatis saat server pertama kali dijalankan.
 
 ### 4. Atur kunci pemilik
 
@@ -74,7 +75,7 @@ Pada `standalone/ecosystem.config.cjs`, isi `CATETAMU_KUNCI_PEMILIK` dengan kunc
 openssl rand -hex 24
 ```
 
-Konfigurasi: `interpreter` adalah jalur ke biner Bun, `PORT` adalah `8787`, dan `HOST` adalah `127.0.0.1`. Jangan menggunakan kunci contoh dari repositori. Panel Pemilik dibuka lewat formulir kunci pemilik di halaman Masuk (kunci dikirim lewat POST body, bukan URL).
+Konfigurasi: `PORT` adalah `8787` dan `HOST` adalah `127.0.0.1`. Build memakai Bun (Langkah 1 dan 3); server hasil build dijalankan PM2 dengan Node (`interpreter: "node"` di `ecosystem.config.cjs`; ganti ke `"bun"` bila ingin memakai Bun). Jangan menggunakan kunci contoh dari repositori. Panel Pemilik dibuka lewat formulir kunci pemilik di halaman Masuk (kunci dikirim lewat POST body, bukan URL).
 
 ### 5. Jalankan dengan PM2
 
@@ -93,6 +94,8 @@ Perintah `pm2 startup` menampilkan perintah tambahan yang perlu dijalankan agar 
 
 SSL ditangani oleh Cloudflare melalui tunnel.
 
+Bila belum punya tunnel, buat dulu di Cloudflare: Zero Trust → Networks → Tunnels → Create a tunnel, lalu ikuti perintah pemasangan `cloudflared` yang ditampilkan.
+
 1. Pada Cloudflare, buka Zero Trust → Networks → Tunnels, pilih tunnel server, lalu Configure → Public Hostname → Add.
 2. Hostname: subdomain CATETAMU (contoh: `catetamu.domain-anda.id`). Service: `http://127.0.0.1:8787` (HTTP).
 3. Pada DNS domain tersebut, buat CNAME dengan Name `catetamu` dan Target `<id-tunnel>.cfargotunnel.com`, dengan status Proxied.
@@ -101,10 +104,12 @@ SSL ditangani oleh Cloudflare melalui tunnel.
 ### 7. Atur kunci pemindaian foto
 
 1. Isi kunci pemilik di formulir halaman Masuk satu kali pada peramban yang sama.
-2. Buka Pengaturan → API Key OCR, lalu isi kunci Datalab. Kunci tidak ditulis pada kode, konfigurasi, atau commit.
-3. Pindai satu halaman buku tamu untuk menguji. Tanpa kunci ini, pemindaian akan gagal.
+2. Buka Panel Pemilik → Kunci API OCR Server, lalu isi kunci Datalab. Kunci server ini dipakai pengguna berbayar; pengguna gratis mengisi kunci sendiri di Pengaturan → API Key OCR. Kunci tidak ditulis pada kode, konfigurasi, atau commit.
+3. Pindai satu halaman buku tamu untuk menguji. Tanpa kunci server, pemindaian pengguna berbayar akan gagal.
 
 ## Memperbarui dan Mencadangkan
+
+Sebelum `git pull`, catat isi `CATETAMU_KUNCI_PEMILIK` di `ecosystem.config.cjs`. Bila `git pull` menolak karena file itu berubah, simpan salinannya, selesaikan pull, lalu kembalikan kunci tersebut sebelum `pm2 restart`.
 
 Perintah pembaruan:
 
@@ -126,13 +131,14 @@ Cadangan: salin folder `standalone/data/` secara berkala. Folder tersebut berisi
 | Halaman tidak tampil atau tunnel error | Periksa apakah ingress tunnel telah ditambahkan (Langkah 6) dan `pm2 status` menunjukkan `online`. |
 | 502 Bad Gateway | Periksa `pm2 logs catetamu`; pastikan PORT pada PM2 sama dengan service tunnel (8787). |
 | "Aplikasi web belum dibangun" | Jalankan `bun run build` pada direktori `standalone/`. |
-| Pemindaian selalu gagal | Periksa apakah kunci Datalab telah diatur (Pengaturan → API Key OCR); periksa `pm2 logs catetamu` untuk penyebabnya. |
+| Pemindaian selalu gagal | Periksa apakah kunci Datalab telah diatur (Pengaturan → API Key OCR untuk pengguna gratis; Panel Pemilik → Kunci API OCR Server untuk pengguna berbayar); periksa `pm2 logs catetamu` untuk penyebabnya. |
+| Terlalu banyak percobaan masuk | Tunggu beberapa menit, lalu coba lagi. |
 | Panel Pemilik 403 | Isi kunci pemilik di formulir halaman Masuk pada peramban yang sama; setelah mengubah kunci, jalankan `pm2 restart catetamu --update-env`. |
 | `bun` tidak dikenal | Gunakan jalur lengkap ke biner Bun, atau buka ulang terminal. |
 
 ## Teknologi
 
 - Antarmuka: React 19 dan TypeScript, Tailwind CSS 4 (`client/`).
-- Server: aksi bertipe dengan Zod, SQLite melalui Drizzle ORM (`server/`, migrasi `drizzle/` 0001–0007). Versi mandiri: `standalone/`.
+- Server: aksi bertipe dengan Zod, SQLite melalui Drizzle ORM (`server/`, migrasi `drizzle/` 0001–0008), dijalankan PM2 dengan Node. Versi mandiri: `standalone/`.
 - Ekspor: ExcelJS dan pdf-lib.
 - Bahasa antarmuka: Indonesia; nominal dalam Rupiah.
