@@ -294,8 +294,8 @@ function Dashboard({
           {...FIELDS.searchGuests.query}
           value={kata}
           onChange={(e) => setKata(e.target.value)}
-          placeholder="Cari nama atau alamat tamu…"
-          aria-label="Cari nama atau alamat tamu"
+          placeholder="Cari nama, alamat, atau nominal tamu…"
+          aria-label="Cari nama, alamat, atau nominal tamu"
           className="min-w-0 flex-1 rounded-xl border border-garis bg-lembar px-4 py-3 text-base shadow-sm"
         />
         <button

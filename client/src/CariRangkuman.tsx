@@ -60,7 +60,7 @@ export function HalamanCari({ kataAwal }: { kataAwal?: string }) {
     <div>
       <h2 className="font-serif text-3xl font-bold">Cari Tamu</h2>
       <p className="mt-1 text-redup">
-        Ketik nama atau alamat — hasilnya menampilkan riwayat pemberian orang
+        Ketik nama, alamat, atau nominal — hasilnya menampilkan riwayat pemberian orang
         tersebut di semua acaramu, agar nominal balasan tidak lagi ditebak.
       </p>
       <form onSubmit={kirim} className="mt-4 flex gap-2">
@@ -68,8 +68,8 @@ export function HalamanCari({ kataAwal }: { kataAwal?: string }) {
           {...FIELDS.searchGuests.query}
           value={kata}
           onChange={(e) => setKata(e.target.value)}
-          placeholder="mis. Ahmad, atau Jl. Melati"
-          aria-label="Kata kunci pencarian nama atau alamat"
+          placeholder="mis. Ahmad, Jl. Melati, atau 100000"
+          aria-label="Kata kunci pencarian nama, alamat, atau nominal"
           className="min-w-0 flex-1 rounded-lg border border-garis bg-lembar px-3 py-3 text-base"
         />
         <button
