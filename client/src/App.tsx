@@ -791,6 +791,12 @@ export function App() {
   const gerbangQ = useQuery({
     queryKey: ["gerbangSesi", versiSesi],
     queryFn: async () => {
+      // Tangkap token SEBELUM pemeriksaan: satu panggilan getMyAccount
+      // yang dikirim sebelum login (tanpa token) bisa merespons
+      // masuk:false SESUDAH login berhasil — respons basi itu tidak
+      // boleh menghapus token segar. Hanya token yang sama persis
+      // dengan yang dibawa pemeriksaan ini yang boleh dibuang.
+      const tokenSaatPeriksa = ambilTokenSesi();
       const [pemilik, publik, akun] = await Promise.all([
         cekModePemilik(),
         cekModeServer(),
@@ -806,6 +812,20 @@ export function App() {
         return "keluarga" as const;
       }
       if (publik) {
+        // Token tersimpan tapi server menjawab tidak masuk = sesi sudah
+        // kedaluwarsa (atau dicabut) — dan token itu masih token yang
+        // sama dengan yang diperiksa di atas, bukan token segar dari
+        // login yang terjadi selama pemeriksaan berjalan. Buang token
+        // matinya dan tampilkan pesan sesi-berakhir di halaman Masuk —
+        // jangan diam-diam menampilkan landing seperti pengunjung yang
+        // belum pernah masuk.
+        if (
+          tokenSaatPeriksa &&
+          ambilTokenSesi() === tokenSaatPeriksa
+        ) {
+          simpanTokenSesi(null);
+          setPesanSesi("Sesi berakhir, silakan masuk lagi.");
+        }
         // Penanda "pernah masuk" yang yatim dibersihkan di sini.
         // Di server publik, penanda localStorage saja tidak memberi
         // akses apa pun — yang berlaku hanya token sesi keluarga atau
@@ -883,6 +903,15 @@ export function App() {
       setTampilan("aplikasi");
     }
   }, [gerbang, tampilan]);
+
+  // Sesi kedaluwarsa yang ketahuan saat muat segar: gerbang mengembalikan
+  // "tanpa-sesi" dengan pesan sesi-berakhir — buka halaman Masuk supaya
+  // pesannya terlihat. Tanpa ini, muat segar dengan token mati hanya
+  // menampilkan landing polos dan pesan tidak pernah sampai ke layar
+  // (HalamanMasuk hanya dirender bila tampilan "masuk").
+  useEffect(() => {
+    if (gerbang === "tanpa-sesi" && pesanSesi) setTampilan("masuk");
+  }, [gerbang, pesanSesi]);
 
   const dashSamping = useQuery({
     queryKey: ["dashboard"],

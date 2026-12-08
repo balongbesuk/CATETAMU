@@ -441,8 +441,18 @@ async function tanganiAksi(req: IncomingMessage, res: ServerResponse) {
 
   const terurai = spec.request.safeParse(args);
   if (!terurai.success) {
+    // Jangan bocorkan dump zod mentah ke klien: kata sandi yang terlalu
+    // pendek dipetakan ke pesan yang jelas; sisanya tetap generik.
+    const isuSandi = terurai.error.issues.find(
+      (i) =>
+        i.code === "too_small" &&
+        Array.isArray(i.path) &&
+        i.path[0] === "kataSandi",
+    );
     kirimJson(res, 400, {
-      error: `invalid args: ${JSON.stringify(terurai.error.issues)}`,
+      error: isuSandi
+        ? "Kata sandi minimal 6 karakter."
+        : "Data yang dikirim belum benar. Periksa kembali isianmu.",
     });
     return;
   }

@@ -772,19 +772,25 @@ function LaporanPemilik({ onKePaket }: { onKePaket?: () => void }) {
       </div>
       {d.totalPemasukan === 0 && (
         <p className="mt-3 rounded-xl bg-paper p-3 text-sm">
-          Belum ada pemasukan: belum ada pembayaran paket yang
-          terverifikasi. Harga paket saat ini masih kosong, jadi pengguna
-          belum bisa membeli paket.{" "}
-          {onKePaket ? (
-            <button
-              type="button"
-              onClick={onKePaket}
-              className="font-semibold text-zamrud-gelap underline underline-offset-2"
-            >
-              Isi harga paket di Paket &amp; Harga
-            </button>
+          {d.adaHargaPaket ? (
+            <>Belum ada pemasukan: belum ada pembayaran paket yang terverifikasi.</>
           ) : (
-            <>Isi harga paket di menu Paket &amp; Harga.</>
+            <>
+              Belum ada pemasukan: belum ada pembayaran paket yang
+              terverifikasi. Harga paket saat ini masih kosong, jadi pengguna
+              belum bisa membeli paket.{" "}
+              {onKePaket ? (
+                <button
+                  type="button"
+                  onClick={onKePaket}
+                  className="font-semibold text-zamrud-gelap underline underline-offset-2"
+                >
+                  Isi harga paket di Paket &amp; Harga
+                </button>
+              ) : (
+                <>Isi harga paket di menu Paket &amp; Harga.</>
+              )}
+            </>
           )}
         </p>
       )}

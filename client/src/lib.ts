@@ -61,6 +61,15 @@ export function parseNominal(teks: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Nominal bawaan bila pengguna mengosongkan kolom nominal di Tambah
+ * Manual (keputusan pemilik 2026-12-09). */
+export const NOMINAL_BAWAAN = 50000;
+
+/** Pesan generik pendaftaran: sama untuk email baru maupun email yang
+ * sudah terdaftar, agar keberadaan email tidak bisa dienumerasi. */
+export const PESAN_DAFTAR_GENERIK =
+  "Jika email belum terdaftar, akunmu sudah dibuat dan kamu bisa masuk. Jika sudah terdaftar, masuk dengan akun tersebut.";
+
 /** Format angka saat mengetik nominal: 100000 -> "100.000". */
 export function formatKetikNominal(teks: string): string {
   const n = parseNominal(teks);

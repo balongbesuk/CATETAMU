@@ -30,7 +30,7 @@ import {
   PesanGagal,
   TombolTema,
 } from "./components";
-import { formatRupiah } from "./lib";
+import { formatRupiah, PESAN_DAFTAR_GENERIK } from "./lib";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -512,7 +512,16 @@ export function HalamanMasuk({
   });
   const daftar = useMutation({
     mutationFn: api.registerAccount,
-    onSuccess: (d) => setelahMasuk(d.token),
+    onSuccess: (d) => {
+      // Token null = email sudah terdaftar: server sengaja menjawab
+      // 200 seperti pendaftaran berhasil (anti-enumerasi) — tampilkan
+      // pesan generik, jangan masuk.
+      if (!d.token) {
+        setPesanError(PESAN_DAFTAR_GENERIK);
+        return;
+      }
+      setelahMasuk(d.token);
+    },
     onError: (e) =>
       setPesanError(e instanceof Error ? e.message : "Pendaftaran gagal."),
   });

@@ -227,7 +227,13 @@ function kemiripan(a: string, b: string): number {
   let sama = 0;
   for (const t of ta) if (tb.has(t)) sama += 1;
   const dice = (2 * sama) / (ta.size + tb.size);
-  const kandungan = na.includes(nb) || nb.includes(na) ? 0.85 : 0;
+  // Bonus kandungan hanya bila sisi yang lebih pendek punya lebih dari
+  // satu token: "Lestari" tidak boleh dianggap sama dengan "Dewi
+  // Lestari" hanya karena namanya terkandung di dalamnya.
+  const kandungan =
+    Math.min(ta.size, tb.size) > 1 && (na.includes(nb) || nb.includes(na))
+      ? 0.85
+      : 0;
   return Math.max(dice, kandungan);
 }
 
@@ -2121,10 +2127,15 @@ async function kumpulkanEkspor(
   acaraId: number | null,
 ): Promise<{ data: DataEkspor; slug: string }> {
   const dibuat = new Date();
-  const dibuatPadaLabel = `${dibuat.getDate()} ${[
-    "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-    "Juli", "Agustus", "September", "Oktober", "November", "Desember",
-  ][dibuat.getMonth()] ?? ""} ${dibuat.getFullYear()}`;
+  // "Diekspor: ..." memakai zona Asia/Jakarta, bukan zona server (UTC)
+  // — kalau tidak, ekspor yang diunduh pukul 01:xx WIB tertulis tanggal
+  // kemarin.
+  const dibuatPadaLabel = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(dibuat);
   if (acaraId !== null) {
     const { acara: ac, peran } = await aksesAcara(db, konteks, acaraId);
     if (peran === "anggota" && !ac.anggotaBolehEkspor) {
@@ -2817,10 +2828,35 @@ export const Actions = {
       if (!args.query) return { hasil: [] };
       const konteks = await resolveKonteks(db, args.tokenSesi, args.keluargaAktifId);
       const kid = konteks.keluargaAktifId;
-      const [semua, catatanSemua] = await Promise.all([
-        bangunRingkasanOrang(db, kid, konteks.acaraDiizinkan ?? undefined),
-        semuaCatatan(db, kid),
-      ]);
+      let semua = await bangunRingkasanOrang(
+        db,
+        kid,
+        konteks.acaraDiizinkan ?? undefined,
+      );
+      let catatanSemua = await semuaCatatan(db, kid);
+      if (konteks.acaraDiizinkan) {
+        // Anggota: data yang dicari ada di keluarga pemilik acara yang
+        // dibantunya, bukan di keluarganya sendiri — bangun ringkasan
+        // tambahan dari keluarga pemilik tiap acara yang diizinkan.
+        const acaraRows = await db
+          .select()
+          .from(schema.acara)
+          .where(inArray(schema.acara.id, [...konteks.acaraDiizinkan]));
+        const pemilikIds = [
+          ...new Set(acaraRows.map((a) => a.keluargaId)),
+        ].filter((id) => id !== kid);
+        for (const pid of pemilikIds) {
+          semua = [
+            ...semua,
+            ...(await bangunRingkasanOrang(
+              db,
+              pid,
+              konteks.acaraDiizinkan,
+            )),
+          ];
+          catatanSemua = [...catatanSemua, ...(await semuaCatatan(db, pid))];
+        }
+      }
       const catatanRows = konteks.acaraDiizinkan
         ? catatanSemua.filter((c) => konteks.acaraDiizinkan?.has(c.acaraId))
         : catatanSemua;
@@ -2837,6 +2873,12 @@ export const Actions = {
             kemiripan(args.query, r.alamat),
             kemiripan(args.query, `${r.nama} ${r.alamat}`),
           );
+          // Query seluruhnya angka berarti mencari nominal: cocokkan
+          // persis dengan nominal salah satu catatannya.
+          if (/^\d+$/.test(args.query.trim())) {
+            const angka = Number.parseInt(args.query.trim(), 10);
+            if (r.rincian.some((x) => x.nominal === angka)) skor = 1;
+          }
           for (const s of snapshotPerOrang.get(r.orangId) ?? []) {
             skor = Math.max(
               skor,
@@ -3916,6 +3958,11 @@ export const Actions = {
       if (req.status !== "menunggu") {
         throw new Error("Permintaan ini sudah diputuskan sebelumnya.");
       }
+      if (req.harga === null) {
+        throw new Error(
+          "Harga paket ini belum diatur. Atur harga paket di Paket & Harga terlebih dahulu sebelum menyetujui permintaan ini.",
+        );
+      }
       const masaHari = args.masaHari ?? req.masaHari;
       if (masaHari === null) {
         throw new Error(
@@ -4091,8 +4138,8 @@ export const Actions = {
       namaKeluarga: z.string().trim().min(1).max(120),
     }),
     response: z.object({
-      token: z.string(),
-      profil: profilAkun,
+      token: z.string().nullable(),
+      profil: profilAkun.nullable(),
     }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
@@ -4102,13 +4149,12 @@ export const Actions = {
         .from(schema.pengguna)
         .where(eq(schema.pengguna.email, email));
       if (ada[0]) {
-        // Pesan sengaja generik: tidak membedakan "email sudah
-        // terdaftar" dari "pendaftaran berhasil", agar keberadaan
-        // email tidak bisa dienumerasi (rate limit register tetap
-        // berlaku sebagai penyeimbang).
-        throw new Error(
-          "Jika email belum terdaftar, akunmu sudah dibuat dan kamu bisa masuk. Jika sudah terdaftar, masuk dengan akun tersebut.",
-        );
+        // Status sengaja SAMA dengan pendaftaran berhasil (200, tanpa
+        // token): tidak membedakan "email sudah terdaftar" dari
+        // "pendaftaran berhasil", agar keberadaan email tidak bisa
+        // dienumerasi lewat status HTTP. Klien menampilkan pesan
+        // generik yang sama bila token null (lihat PESAN_DAFTAR_GENERIK).
+        return { token: null, profil: null };
       }
       const kelRows = await db
         .insert(schema.keluarga)
@@ -5407,6 +5453,8 @@ export const Actions = {
       totalKeluarga: z.number(),
       paketAktif: z.number(),
       permohonanMenunggu: z.number(),
+      /** Benar bila setidaknya satu paket saat ini punya harga terisi. */
+      adaHargaPaket: z.boolean(),
       perPaket: z.array(
         z.object({
           paketNama: z.string(),
@@ -5510,6 +5558,9 @@ export const Actions = {
         permohonanMenunggu: permintaanRows.filter(
           (p) => p.status === "menunggu",
         ).length,
+        adaHargaPaket: (await daftarPaket(db)).some(
+          (p) => p.harga !== null,
+        ),
         perPaket: [...perPaketMap.entries()]
           .map(([paketNama, v]) => ({ paketNama, ...v }))
           .sort((a, b) => b.total - a.total),
@@ -5530,12 +5581,11 @@ export const Actions = {
       judul: z.string().trim().min(1).max(120),
       kategori: kategoriTiket,
       uraian: z.string().trim().min(1).max(2000),
-      namaPengaju: z.string().trim().max(120).default(""),
+      namaPengaju: z.string().trim().max(120).optional(),
       ...sesiOpsional,
     }),
     response: z.object({ id: z.number() }),
     async handler(ctx, args) {
-      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const konteks = await resolveKonteks(db, args.tokenSesi, args.keluargaAktifId);
       const rows = await db
@@ -5610,7 +5660,6 @@ export const Actions = {
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
       if (args.penulis === "pemilik") wajibPemilik(ctx);
-      wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
       const rows = await db
         .select()
@@ -6749,6 +6798,34 @@ export const Actions = {
         .from(schema.tamuUndangan)
         .where(eq(schema.tamuUndangan.undanganId, undangan.id))
         .orderBy(asc(schema.tamuUndangan.id));
+      // Guard nama-eksak SEBELUM loop fuzzy: bila nama (dinormalisasi)
+      // sama persis dengan baris yang SUDAH menjawab, itu jawaban yang
+      // sama — bukan tamu baru. Alamat yang sama persis berarti "Ubah
+      // jawaban"; alamat berbeda berarti orang lain menebak nama, tolak.
+      // Tanpa guard ini, nama sama + alamat sangat berbeda lolos loop
+      // fuzzy (skor < 0,8) lalu tercatat sebagai baris baru duplikat.
+      const sudahMenjawab = tamuRows.find(
+        (t) =>
+          normalisasi(t.nama) === normalisasi(nama) &&
+          t.rsvpStatus !== "belum",
+      );
+      if (sudahMenjawab) {
+        if (normalisasi(alamat) === normalisasi(sudahMenjawab.alamat)) {
+          await db
+            .update(schema.tamuUndangan)
+            .set(isiRsvp)
+            .where(eq(schema.tamuUndangan.id, sudahMenjawab.id));
+          ctx.invalidateQueries();
+          return {
+            ok: true,
+            tamuNama: sudahMenjawab.nama,
+            status: args.status,
+          };
+        }
+        throw new Error(
+          "Nama ini sudah menjawab undangan ini. Bila ini jawabanmu dan kamu ingin mengubahnya, kirim ulang dengan nama dan alamat yang sama persis seperti saat pertama menjawab.",
+        );
+      }
       let terbaik: { row: TamuUndanganRow; skor: number } | null = null;
       for (const t of tamuRows) {
         const skor =

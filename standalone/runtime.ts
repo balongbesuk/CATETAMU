@@ -342,7 +342,7 @@ async function ocrDatalab(
   let json: unknown = await respons.json().catch(() => null);
   if (!respons.ok) {
     throw new Error(
-      `Datalab menolak permintaan (HTTP ${respons.status}). Periksa API key Datalab di Pengaturan.`,
+      `Datalab menolak permintaan (HTTP ${respons.status}). Hubungi pemilik aplikasi agar kunci OCR diperiksa.`,
     );
   }
   /** Ambil URL pemeriksaan dari sebuah respons Datalab. */
@@ -563,7 +563,7 @@ async function ocrGemini(
   } | null;
   if (!respons.ok || !json) {
     throw new Error(
-      `Gemini menolak permintaan (HTTP ${respons.status}). Periksa API key Gemini di Pengaturan.`,
+      `Gemini menolak permintaan (HTTP ${respons.status}). Hubungi pemilik aplikasi agar kunci OCR diperiksa.`,
     );
   }
   const teks = json.candidates?.[0]?.content?.parts
@@ -610,7 +610,7 @@ async function ocrGoogleVision(
   } | null;
   if (!respons.ok || !json) {
     throw new Error(
-      `Google Vision menolak permintaan (HTTP ${respons.status}). Periksa API key Google Vision di Pengaturan.`,
+      `Google Vision menolak permintaan (HTTP ${respons.status}). Hubungi pemilik aplikasi agar kunci OCR diperiksa.`,
     );
   }
   const teks = json.responses?.[0]?.fullTextAnnotation?.text ?? "";

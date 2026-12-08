@@ -14,6 +14,7 @@ formatKetikNominal,
 formatRupiah,
 formatTanggal,
 formatTanggalWaktu,
+NOMINAL_BAWAAN,
 parseNominal,
 unduhBase64,
 unduhTeks,
@@ -492,15 +493,14 @@ function FormulirManual({
     e.preventDefault();
     setGalat("");
     setSukses("");
-    const nominal = parseNominal(nominalTeks);
+    // Nominal kosong berarti Rp 50.000 (keputusan pemilik 2026-12-09).
+    const nominal = parseNominal(nominalTeks) ?? NOMINAL_BAWAAN;
     const kesalahan =
       nama.trim().length === 0 || alamat.trim().length === 0
         ? "Nama dan alamat wajib diisi."
-        : nominal === null
-          ? "Nominal harus berupa angka Rupiah."
-          : "";
+        : "";
     setGalat(kesalahan);
-    if (kesalahan || nominal === null) return;
+    if (kesalahan) return;
     // Bila kandidat sudah ditampilkan, ini penekanan Simpan kedua.
     if (kandidat !== null) {
       simpan.mutate({
@@ -588,7 +588,8 @@ function FormulirManual({
           />
         </label>
         <label className="block text-sm">
-          Nominal (Rp)
+          Nominal (Rp){" "}
+          <span className="text-redup">(kosong = Rp 50.000)</span>
           <input
             inputMode="numeric"
             aria-label="Nominal Rupiah"
