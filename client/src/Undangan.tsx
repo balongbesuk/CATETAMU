@@ -1414,13 +1414,13 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
               </a>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  undanganAda.aktif
-                    ? "bg-zamrud-gelap text-di-atas-aksen"
-                    : "border border-bahaya text-bahaya"
-                }`}
-              >
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <span
+                  aria-hidden
+                  className={`inline-block h-2.5 w-2.5 rounded-full ${
+                    undanganAda.aktif ? "bg-zamrud-gelap" : "bg-bahaya"
+                  }`}
+                />
                 {undanganAda.aktif ? "Tautan aktif" : "Tautan nonaktif"}
               </span>
               <button
