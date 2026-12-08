@@ -159,7 +159,7 @@ export function KartuUndangan({
         >
           Undangan {LABEL_JENIS[data.acaraJenis] ?? "Acara"}
         </p>
-        <h2 className="mt-3 font-serif text-3xl leading-tight font-bold">
+        <h2 className="mt-3 font-serif text-3xl leading-tight font-bold break-words">
           {data.acaraNama}
         </h2>
         <p className="mt-2 text-sm" style={{ color: g.redup }}>
@@ -739,7 +739,7 @@ function BarisTamuUndangan({
           aria-label={`Tautan undangan personal ${tamu.nama}`}
           value={tautanUndangan(tamu.token)}
           onFocus={(e) => e.target.select()}
-          className="min-w-0 flex-1 rounded-md border border-garis bg-paper px-2 py-1.5 font-mono text-xs"
+          className="w-full rounded-md border border-garis bg-paper px-2 py-1.5 font-mono text-xs sm:w-auto sm:min-w-0 sm:flex-1"
         />
         <TombolSalinKode kode={tautanUndangan(tamu.token)} label="Salin Tautan" />
         <a
@@ -1396,7 +1396,7 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
                 aria-label="Tautan undangan umum acara ini"
                 value={tautanUndangan(undanganAda.token)}
                 onFocus={(e) => e.target.select()}
-                className="min-w-0 flex-1 rounded-md border border-garis bg-paper px-3 py-2 font-mono text-sm"
+                className="w-full rounded-md border border-garis bg-paper px-3 py-2 font-mono text-sm sm:w-auto sm:min-w-0 sm:flex-1"
               />
               <TombolSalinKode
                 kode={tautanUndangan(undanganAda.token)}
