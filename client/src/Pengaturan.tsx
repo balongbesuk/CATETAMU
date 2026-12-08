@@ -1084,7 +1084,14 @@ export function HalamanPengaturan({
         </div>
       </section>
 
-      <KunciApiPemilik judul="API Key OCR" />
+      {/* Seksi kunci OCR sengaja tidak ditampilkan di sini: saveApiKey
+          hanya boleh dipanggil pemilik, jadi form ini selalu 403 untuk
+          keluarga. Key OCR diatur oleh pemilik aplikasi (Panel Pemilik →
+          Kunci API OCR Server). */}
+      <p className="mt-6 text-sm text-redup">
+        API key OCR diatur oleh pemilik aplikasi — kamu tidak perlu mengisi
+        apa pun di sini.
+      </p>
 
       <SeksiBantuanPengguna />
     </div>

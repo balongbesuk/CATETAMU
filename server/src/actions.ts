@@ -2758,10 +2758,14 @@ export const Actions = {
       let barisBersih: BarisEkstrak[];
       try {
         barisBersih = await ekstrakBarisFoto(ctx, args.dataBase64, args.mimeType);
-      } catch {
+      } catch (e) {
         await ctx.blobs.delete(blobKey);
+        // Sebab asli (mis. key OCR belum diatur / semua jalur OCR gagal)
+        // diteruskan apa adanya supaya pengguna tahu kenapa, bukan pesan
+        // generik yang sama untuk semua kegagalan.
+        const sebab = e instanceof Error ? e.message : "";
         throw new Error(
-          "Foto belum berhasil dibaca. Coba foto ulang dengan cahaya cukup dan posisi tegak lurus, atau gunakan Tambah Manual.",
+          `Foto belum berhasil dibaca.${sebab ? ` Penyebab: ${sebab.slice(0, 600)}` : ""} Coba foto ulang dengan cahaya cukup dan posisi tegak lurus, atau gunakan Tambah Manual.`,
         );
       }
 
@@ -2942,9 +2946,11 @@ export const Actions = {
           args.dataBase64,
           args.mimeType,
         );
-      } catch {
+      } catch (e) {
+        // Sebab asli diteruskan apa adanya (sama seperti scan baru).
+        const sebab = e instanceof Error ? e.message : "";
         throw new Error(
-          "Foto tersimpan belum berhasil dibaca ulang. Coba lagi sebentar, atau buang draf ini dan pindai ulang fotonya.",
+          `Foto tersimpan belum berhasil dibaca ulang.${sebab ? ` Penyebab: ${sebab.slice(0, 600)}` : ""} Coba lagi sebentar, atau buang draf ini dan pindai ulang fotonya.`,
         );
       }
       // Draf lama belum punya sidik jari foto; lengkapi sekarang agar foto

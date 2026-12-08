@@ -97,6 +97,11 @@ export function ScanFlow({
   const [fotoSama, setFotoSama] = useState<DuplikatFoto | null>(null);
   const [fotoSamaDilewati, setFotoSamaDilewati] = useState(false);
   const fileTerakhirRef = useRef<File | null>(null);
+  // Penanda pembatalan scan: reset() mutasi tidak menghentikan janji
+  // yang sedang berjalan — bila janji itu selesai belakangan, onSuccess/
+  // onError harus diabaikan supaya pratinjau/galat tidak muncul sesudah
+  // pengguna membatalkan.
+  const batalScanRef = useRef(false);
   // Deteksi data ganda: baris yang sama sudah tersimpan / ganda di draf.
   const [peringatanDuplikat, setPeringatanDuplikat] = useState<{
     duplikat: DuplikatBaris[];
@@ -151,6 +156,7 @@ export function ScanFlow({
       });
     },
     onSuccess: (data) => {
+      if (batalScanRef.current) return;
       if (data.scanId === null) {
         // Foto yang sama persis sudah pernah dipindai: belum dibaca ulang
         // dan tidak memakai kuota. Tawarkan pilihan ke pengguna.
@@ -167,6 +173,7 @@ export function ScanFlow({
       periksaIsiSama(data.scanId, data.baris);
     },
     onError: (e) => {
+      if (batalScanRef.current) return;
       setGalat(
         e instanceof Error
           ? e.message
@@ -337,6 +344,7 @@ export function ScanFlow({
     setIsiSama(null);
     setIsiSamaDiabaikan(false);
     fileTerakhirRef.current = f;
+    batalScanRef.current = false;
     setFase("proses");
     scanMutation.mutate({ file: f, abaikanFotoSama: false });
   }
@@ -583,6 +591,7 @@ export function ScanFlow({
                     const f = fileTerakhirRef.current;
                     if (!f) return;
                     setFotoSamaDilewati(true);
+                    batalScanRef.current = false;
                     setFase("proses");
                     scanMutation.mutate({ file: f, abaikanFotoSama: true });
                   }}
@@ -607,11 +616,30 @@ export function ScanFlow({
       )}
 
       {fase === "proses" && (
-        <p className="mt-4 text-center text-base" role="status">
-          {membukaDraf
-            ? "Memuat draf scan…"
-            : "Sedang membaca tulisan tangan pada foto… mohon tunggu."}
-        </p>
+        <div className="mt-4 text-center">
+          <p className="text-base" role="status">
+            {membukaDraf
+              ? "Memuat draf scan…"
+              : "Sedang membaca tulisan tangan pada foto… mohon tunggu."}
+          </p>
+          {!membukaDraf && (
+            <button
+              type="button"
+              onClick={() => {
+                // shortcut: SDK tidak mendukung AbortSignal — pembatalan
+                // hanya menghentikan penantian di layar; bila server
+                // keburu selesai, drafnya tetap tersimpan dan bisa dibuka
+                // lagi dari daftar draf di halaman acara.
+                batalScanRef.current = true;
+                scanMutation.reset();
+                setFase("pilih");
+              }}
+              className="mt-3 rounded-lg border border-garis px-4 py-2 font-semibold"
+            >
+              Batalkan
+            </button>
+          )}
+        </div>
       )}
 
       {fase === "pratinjau" && (
