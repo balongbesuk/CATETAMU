@@ -11,6 +11,10 @@
 //   POST /pemilik        -> membuka mode pemilik di peramban ini
 //                           (kunci di JSON body, cookie 30 hari) —
 //                           kunci TIDAK PERNAH lewat URL lagi
+//   GET  /api/ringkasan-dashboard -> agregat read-only untuk dashboard
+//                           yang memperbarui sendiri (kunci pemilik
+//                           lewat header x-kunci-pemilik, CORS khusus
+//                           path ini) — tanpa data tamu perorangan
 //   GET  /healthz        -> pemeriksaan kesehatan proses
 //   GET  /*              -> aplikasi web (hasil build klien di public/)
 //
@@ -252,6 +256,7 @@ const BATAS_LAJU: Record<string, { maks: number; jendelaMs: number }> = {
   reextractDraft: { maks: 30, jendelaMs: 60 * 60_000 },
   submitRsvp: { maks: 30, jendelaMs: 60 * 60_000 },
   pemilik: { maks: 5, jendelaMs: 60_000 },
+  "ringkasan-dashboard": { maks: 30, jendelaMs: 60 * 60_000 },
 };
 const hitunganLaju = new Map<string, number[]>();
 
@@ -417,6 +422,150 @@ async function tanganiAksi(req: IncomingMessage, res: ServerResponse) {
   }
 }
 
+// ---------- Ringkasan dashboard ----------
+
+// GET /api/ringkasan-dashboard -> agregat read-only untuk dashboard
+// yang memperbarui sendiri (Space dashboard-catetamu). Hanya angka
+// agregat dan daftar acara ringkas — tanpa nama/alamat/nominal tamu
+// perorangan, tanpa email/HP, tanpa kunci. Kunci pemilik lewat header
+// x-kunci-pemilik (bukan URL), dibandingkan timing-safe seperti
+// /pemilik. Hanya path ini yang mengizinkan CORS lintas origin.
+const CORS_RINGKASAN = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "x-kunci-pemilik, content-type",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+};
+
+function kunciPemilikHeaderBenar(req: IncomingMessage): boolean {
+  if (!KUNCI_PEMILIK) return true; // Mode lokal: semua terbuka.
+  const kunci = req.headers["x-kunci-pemilik"];
+  if (typeof kunci !== "string" || kunci.length === 0) return false;
+  return bandingAman(hashPemilik(kunci), hashPemilik(KUNCI_PEMILIK));
+}
+
+async function tanganiRingkasanDashboard(
+  req: IncomingMessage,
+  res: ServerResponse,
+) {
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, CORS_RINGKASAN);
+    res.end();
+    return;
+  }
+  if (req.method !== "GET") {
+    kirimJson(res, 405, { error: "Metode tidak didukung." });
+    return;
+  }
+  for (const [k, v] of Object.entries(CORS_RINGKASAN)) res.setHeader(k, v);
+  if (kenaBatasLaju(ipDari(req), "ringkasan-dashboard")) {
+    kirimJson(res, 429, {
+      error: "Terlalu banyak percobaan. Coba lagi sebentar.",
+    });
+    return;
+  }
+  if (!kunciPemilikHeaderBenar(req)) {
+    kirimJson(res, 403, { error: "Ringkasan dashboard khusus pemilik aplikasi." });
+    return;
+  }
+  const [
+    semuaKeluarga,
+    semuaAcara,
+    semuaCatatan,
+    semuaScan,
+    semuaBarisDraf,
+    semuaUndangan,
+    semuaTamuUndangan,
+    semuaLangganan,
+    semuaPermintaan,
+  ] = await Promise.all([
+    db.select().from(schema.keluarga),
+    db.select().from(schema.acara),
+    db.select().from(schema.catatanTamu),
+    db.select().from(schema.hasilScan),
+    db.select().from(schema.barisDrafScan),
+    db.select().from(schema.undanganDigital),
+    db.select().from(schema.tamuUndangan),
+    db.select().from(schema.langgananAktif),
+    db.select().from(schema.permintaanPembelian),
+  ]);
+
+  // Draf: scan dengan fotoHash sama = halaman yang sama diunggah ulang;
+  // nilai draf unik dihitung sekali per sidik jari. Scan lama tanpa
+  // fotoHash tidak bisa dibuktikan duplikatnya, jadi dihitung sendiri.
+  const perwakilanDraf = new Map<string, number>();
+  let adaDuplikatDraf = false;
+  for (const s of semuaScan) {
+    if (s.status !== "draf") continue;
+    const kunci =
+      s.fotoHash && s.fotoHash.length > 0 ? `hash:${s.fotoHash}` : `scan:${s.id}`;
+    if (perwakilanDraf.has(kunci)) adaDuplikatDraf = true;
+    else perwakilanDraf.set(kunci, s.id);
+  }
+  const idDrafUnik = new Set(perwakilanDraf.values());
+  const nilaiDrafUnik = semuaBarisDraf
+    .filter((b) => idDrafUnik.has(b.scanId))
+    .reduce((a, b) => a + (b.nominal ?? 0), 0);
+
+  const namaKeluarga = new Map(semuaKeluarga.map((k) => [k.id, k.nama]));
+  const daftarAcara = [...semuaAcara]
+    .sort((a, b) =>
+      a.tanggal === b.tanggal ? b.id - a.id : a.tanggal < b.tanggal ? 1 : -1,
+    )
+    .map((a) => {
+      const catatanAcara = semuaCatatan.filter((c) => c.acaraId === a.id);
+      const tamuAcara = semuaTamuUndangan.filter((t) => t.acaraId === a.id);
+      return {
+        nama: a.nama,
+        tanggal: a.tanggal,
+        jenis: a.jenis,
+        keluarga: namaKeluarga.get(a.keluargaId) ?? "",
+        jumlahTamu: catatanAcara.length,
+        totalNominal: catatanAcara.reduce((s, c) => s + c.nominal, 0),
+        undanganAktif: semuaUndangan.some((u) => u.acaraId === a.id && u.aktif),
+        tamuUndangan: tamuAcara.length,
+        rsvpHadir: tamuAcara.filter((t) => t.rsvpStatus === "hadir").length,
+        rsvpBelum: tamuAcara.filter((t) => t.rsvpStatus === "belum").length,
+      };
+    });
+
+  const rsvpHadir = semuaTamuUndangan.filter((t) => t.rsvpStatus === "hadir");
+  kirimJson(res, 200, {
+    diperbaruiPada: new Date().toISOString(),
+    keluarga: semuaKeluarga.length,
+    acara: semuaAcara.length,
+    tamuTerkonfirmasi: semuaCatatan.length,
+    totalNominalTerkonfirmasi: semuaCatatan.reduce((a, c) => a + c.nominal, 0),
+    scan: {
+      total: semuaScan.length,
+      draf: semuaScan.filter((s) => s.status === "draf").length,
+      barisDraf: semuaBarisDraf.length,
+      nilaiDrafUnik,
+      adaDuplikat: adaDuplikatDraf,
+    },
+    undanganDigitalAktif: semuaUndangan.filter((u) => u.aktif).length,
+    tamuUndangan: semuaTamuUndangan.length,
+    rsvp: {
+      hadir: rsvpHadir.length,
+      orangHadir: rsvpHadir.reduce((a, t) => a + (t.rsvpJumlah ?? 1), 0),
+      belum: semuaTamuUndangan.filter((t) => t.rsvpStatus === "belum").length,
+      tidakHadir: semuaTamuUndangan.filter((t) => t.rsvpStatus === "tidak_hadir")
+        .length,
+      belumPasti: semuaTamuUndangan.filter((t) => t.rsvpStatus === "belum_pasti")
+        .length,
+    },
+    paketAktif: semuaLangganan.filter(
+      (l) => l.aktifSampai.getTime() > Date.now(),
+    ).length,
+    permohonanMenunggu: semuaPermintaan.filter((p) => p.status === "menunggu")
+      .length,
+    // Sama seperti getOwnerReport: harga permintaan yang disetujui.
+    pemasukan: semuaPermintaan
+      .filter((p) => p.status === "disetujui")
+      .reduce((a, p) => a + (p.harga ?? 0), 0),
+    daftarAcara,
+  });
+}
+
 // ---------- Server ----------
 
 const server = createServer(async (req, res) => {
@@ -500,6 +649,17 @@ const server = createServer(async (req, res) => {
     // sendiri, data keluarga bawaan tetap dapat dibuka tanpa akun).
     if (req.method === "GET" && path === "/mode-server") {
       kirimJson(res, 200, { publik: KUNCI_PEMILIK.length > 0 });
+      return;
+    }
+
+    // GET /api/ringkasan-dashboard -> agregat dashboard read-only
+    // (lihat tanganiRingkasanDashboard): kunci pemilik lewat header,
+    // CORS lintas origin hanya untuk path ini.
+    if (
+      (req.method === "GET" || req.method === "OPTIONS") &&
+      path === "/api/ringkasan-dashboard"
+    ) {
+      await tanganiRingkasanDashboard(req, res);
       return;
     }
 
