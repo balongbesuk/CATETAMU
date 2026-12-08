@@ -24,6 +24,13 @@
   --text-4xl: 36px;
   --text-4xl--line-height: 40px;
 
+  /* Aturan tipografi CATETAMU: serif HANYA untuk judul di dalam aplikasi
+     (h1–h4) dan angka besar (harga, nilai ringkasan). Nama orang, nama
+     acara, nama paket, dan judul tiket memakai sans — nama adalah data,
+     bukan judul. Pengecualian: halaman depan (landing) memakai sans
+     extrabold sebagai tipografi display-nya, dan kartu undangan digital
+     meniru undangan cetak (serif dipertahankan sebagai tipografi
+     undangan, bukan judul halaman). */
   --font-serif: Georgia, "Times New Roman", Times, serif;
   --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
 

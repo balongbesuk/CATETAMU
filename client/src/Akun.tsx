@@ -204,6 +204,26 @@ export function HalamanAkun({
       onSesiBerubah();
     },
   });
+  const [yakinKeluarSemua, setYakinKeluarSemua] = useState(false);
+  const [infoKeluarSemua, setInfoKeluarSemua] = useState("");
+  const keluarSemua = useMutation({
+    mutationFn: () =>
+      api.logoutAllDevices({ tokenSesi: ambilTokenSesi() ?? "" }),
+    onSuccess: (d) => {
+      setInfoKeluarSemua(
+        d.dicabut > 0
+          ? `Semua perangkat lain sudah dikeluarkan (${d.dicabut} sesi dicabut). Perangkat ini tetap masuk.`
+          : "Tidak ada sesi lain yang aktif — hanya perangkat ini yang sedang masuk.",
+      );
+      setYakinKeluarSemua(false);
+    },
+    onError: (e) =>
+      setPesanError(
+        e instanceof Error
+          ? e.message
+          : "Gagal mengeluarkan perangkat lain.",
+      ),
+  });
   const bukaUndangan = useMutation({
     mutationFn: api.openInvitation,
     onSuccess: (d) => {
@@ -363,7 +383,7 @@ export function HalamanAkun({
             aria-label="Profil akun"
             className="rounded-xl border border-garis bg-lembar p-4"
           >
-            <p className="font-serif text-lg font-bold">{data.profil?.nama}</p>
+            <p className="text-lg font-bold">{data.profil?.nama}</p>
             <p className="text-sm text-redup">
               {data.profil?.email} · pemilik {data.profil?.keluargaNama}
             </p>
@@ -402,6 +422,36 @@ export function HalamanAkun({
             >
               Keluar
             </button>
+            <button
+              type="button"
+              disabled={keluarSemua.isPending}
+              onClick={() => {
+                if (yakinKeluarSemua) {
+                  keluarSemua.mutate();
+                } else {
+                  setYakinKeluarSemua(true);
+                }
+              }}
+              className="mt-3 rounded-lg border border-bahaya px-4 py-2 font-semibold text-bahaya disabled:opacity-50"
+            >
+              {yakinKeluarSemua
+                ? "Yakin keluarkan semua perangkat lain?"
+                : "Keluar dari semua perangkat lain"}
+            </button>
+            {yakinKeluarSemua && (
+              <button
+                type="button"
+                onClick={() => setYakinKeluarSemua(false)}
+                className="mt-2 text-sm text-redup underline"
+              >
+                Batal
+              </button>
+            )}
+            {infoKeluarSemua && (
+              <p role="status" className="mt-2 text-sm font-medium text-zamrud">
+                {infoKeluarSemua}
+              </p>
+            )}
           </section>
 
           <NotifikasiUndangan />
@@ -639,7 +689,7 @@ export function SeksiUndanganAcara({ acaraId }: { acaraId: number }) {
         </span>
       </label>
 
-      <h4 className="mt-4 font-semibold">Anggota Acara Ini</h4>
+      <h4 className="mt-4 font-serif font-semibold">Anggota Acara Ini</h4>
       {d.anggota.length === 0 ? (
         <p className="mt-1 text-sm text-redup">
           Belum ada anggota. Anggota tampil di sini setelah membuka kode

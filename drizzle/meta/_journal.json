@@ -57,6 +57,20 @@
       "when": 1796627594080,
       "tag": "0008_awalan_token_undangan",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796745818476,
+      "tag": "0009_undangan_acara_kedaluwarsa",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796747000000,
+      "tag": "0010_tamu_undangan_dari_tautan_umum",
+      "breakpoints": true
     }
   ]
 }

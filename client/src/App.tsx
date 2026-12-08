@@ -112,7 +112,7 @@ const MENU: { id: Tab; label: string; labelPonsel: string; ikon: ReactNode }[] =
   { id: "dashboard", label: "Dashboard", labelPonsel: "Beranda", ikon: <LayoutDashboard className="h-5 w-5" /> },
   { id: "acara", label: "Acara", labelPonsel: "Acara", ikon: <CalendarDays className="h-5 w-5" /> },
   { id: "cari", label: "Cari Tamu", labelPonsel: "Cari", ikon: <Search className="h-5 w-5" /> },
-  { id: "rangkuman", label: "Rangkuman", labelPonsel: "Ringkasan", ikon: <BarChart3 className="h-5 w-5" /> },
+  { id: "rangkuman", label: "Rangkuman", labelPonsel: "Rangkuman", ikon: <BarChart3 className="h-5 w-5" /> },
   { id: "akun", label: "Akun", labelPonsel: "Akun", ikon: <UserRound className="h-5 w-5" /> },
   { id: "pengaturan", label: "Pengaturan", labelPonsel: "Atur", ikon: <Settings className="h-5 w-5" /> },
 ];
@@ -178,14 +178,27 @@ function Dashboard({
   }
 
   if (dash.isPending) return <p role="status">Memuat dashboard…</p>;
+  // Diambil di sini: di cabang `!dash.data` di bawah, TypeScript sudah
+  // mempersempit `dash` sehingga `dash.refetch` tidak lagi terlihat.
+  const muatUlang = () => void dash.refetch();
   // Gerbang login tunggal di App() sudah memastikan sesi ada sebelum
   // shell ini dirender — galat di sini berarti data memang gagal
   // dimuat, bukan ajakan masuk kedua.
   if (dash.error) {
-    return <PesanGagal pesan="Dashboard belum dapat dimuat. Coba lagi." />;
+    return (
+      <PesanGagal
+        pesan="Dashboard belum dapat dimuat. Coba lagi."
+        onCobaLagi={muatUlang}
+      />
+    );
   }
   if (!dash.data) {
-    return <PesanGagal pesan="Dashboard belum dapat dimuat. Coba lagi." />;
+    return (
+      <PesanGagal
+        pesan="Dashboard belum dapat dimuat. Coba lagi."
+        onCobaLagi={muatUlang}
+      />
+    );
   }
   const d = dash.data;
   const acaraUtama = d.acaraTerdekat ?? d.acara[0] ?? null;
@@ -226,7 +239,7 @@ function Dashboard({
     <div>
       <BannerPengumuman />
       <NotifikasiUndangan />
-      <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+      <h1 className="font-serif text-3xl font-extrabold tracking-tight sm:text-4xl">
         Dashboard
       </h1>
       <p className="mt-1 text-redup">
@@ -375,7 +388,7 @@ function Dashboard({
           className="rounded-2xl border border-garis border-l-4 border-l-zamrud-gelap bg-lembar p-5 shadow-sm lg:col-span-2"
         >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xl font-extrabold tracking-tight">
+            <h2 className="font-serif text-xl font-extrabold tracking-tight">
               Acara Terdekat
             </h2>
             {acaraUtama && sisaUtama && (
@@ -392,7 +405,7 @@ function Dashboard({
           </div>
           {acaraUtama ? (
             <div className="mt-3">
-              <p className="font-serif text-2xl leading-snug font-bold">
+              <p className="text-2xl leading-snug font-bold">
                 {acaraUtama.nama}
               </p>
               <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-redup">
@@ -445,7 +458,7 @@ function Dashboard({
         >
           <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-3">
             <div>
-              <h2 className="text-xl font-extrabold tracking-tight">
+              <h2 className="font-serif text-xl font-extrabold tracking-tight">
                 Daftar Tamu
               </h2>
               <p className="text-sm text-redup">
@@ -642,7 +655,10 @@ function HalamanAcara({
       )}
       {dash.isPending && <p role="status" className="mt-4">Memuat acara…</p>}
       {dash.error && (
-        <PesanGagal pesan="Daftar acara belum dapat dimuat. Coba lagi." />
+        <PesanGagal
+          pesan="Daftar acara belum dapat dimuat. Coba lagi."
+          onCobaLagi={() => void dash.refetch()}
+        />
       )}
       {dash.data && dash.data.acara.length === 0 && !tampilForm && (
         <p className="mt-3 text-redup">Belum ada acara.</p>
@@ -1038,6 +1054,11 @@ export function App() {
         modeAwal={modeMasuk}
         pesanAwal={pesanSesi}
         onBerhasil={() => {
+          // Login memakai pengarahan sekali-jalan itu sendiri: tanpa ini,
+          // efek pengarahan awal masih menganggap dirinya belum berjalan
+          // dan klik pertama "Halaman Depan" setelah login langsung
+          // memantul kembali ke dashboard.
+          arahkanAwalSudah.current = true;
           setPesanSesi("");
           setVersiSesi((v) => v + 1);
           if (bukaAkunSetelahMasuk) {
@@ -1325,7 +1346,7 @@ export function App() {
         aria-label="Menu utama ponsel"
         className="fixed inset-x-0 bottom-0 z-20 border-t border-garis bg-paper/97 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        <div className="mx-auto grid max-w-3xl grid-cols-7">
+        <div className="mx-auto grid max-w-3xl grid-cols-8">
           {modePemilik
             ? MENU_PONSEL_PEMILIK.map((m) => (
                 <button
@@ -1421,6 +1442,10 @@ export function App() {
                 {m.labelPonsel}
               </button>
             ))}
+          {/* Toggle tema di nav bawah: di HP tidak ada cara lain mengganti
+              tema dari dalam aplikasi (toggle hanya di header landing dan
+              halaman masuk). */}
+          <TombolTema ikonSaja />
         </div>
       </nav>
 

@@ -98,6 +98,7 @@ function DashboardPemilik() {
 function BarisKeluarga({ item }: { item: KeluargaItem }) {
   const queryClient = useQueryClient();
   const [alasan, setAlasan] = useState("");
+  const [namaKonfirmasi, setNamaKonfirmasi] = useState("");
   const [pesanError, setPesanError] = useState("");
   const [info, setInfo] = useState("");
   const [tampilKonfirmasiHapus, setTampilKonfirmasiHapus] = useState(false);
@@ -110,6 +111,7 @@ function BarisKeluarga({ item }: { item: KeluargaItem }) {
     mutationFn: api.setFamilyStatus,
     onSuccess: () => {
       setInfo("Status keluarga diperbarui dan tercatat.");
+      setAlasan("");
       segarkan();
     },
     onError: (e) =>
@@ -119,6 +121,7 @@ function BarisKeluarga({ item }: { item: KeluargaItem }) {
     mutationFn: api.resetFamilyAccess,
     onSuccess: (d) => {
       setInfo(`${d.sesiDicabut} sesi login dicabut; akun keluarga ini harus masuk kembali.`);
+      setAlasan("");
       segarkan();
     },
     onError: (e) =>
@@ -130,6 +133,8 @@ function BarisKeluarga({ item }: { item: KeluargaItem }) {
       setInfo(
         `Keluarga "${item.nama}" dihapus permanen (${d.acaraDihapus} acara, ${d.tamuDihapus} tamu, ${d.scanDihapus} scan).`,
       );
+      setAlasan("");
+      setNamaKonfirmasi("");
       setTampilKonfirmasiHapus(false);
       segarkan();
     },
@@ -258,10 +263,21 @@ function BarisKeluarga({ item }: { item: KeluargaItem }) {
             permanen dan tidak bisa dikembalikan. Alasan pada kolom di
             atas akan dicatat.
           </p>
+          <label className="mt-2 block text-sm">
+            Ketik nama keluarga persis untuk mengonfirmasi penghapusan
+            <input
+              aria-label={`Ketik ${item.nama} untuk mengonfirmasi penghapusan`}
+              value={namaKonfirmasi}
+              onChange={(e) => setNamaKonfirmasi(e.target.value)}
+              placeholder={item.nama}
+              autoComplete="off"
+              className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
+            />
+          </label>
           <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={hapus.isPending}
+              disabled={hapus.isPending || namaKonfirmasi !== item.nama}
               onClick={() => {
                 setPesanError("");
                 setInfo("");
@@ -280,7 +296,10 @@ function BarisKeluarga({ item }: { item: KeluargaItem }) {
             </button>
             <button
               type="button"
-              onClick={() => setTampilKonfirmasiHapus(false)}
+              onClick={() => {
+                setNamaKonfirmasi("");
+                setTampilKonfirmasiHapus(false);
+              }}
               className="rounded-lg border border-garis px-3 py-2"
             >
               Batal

@@ -191,16 +191,73 @@ export function gantiTema(): Tema {
   return berikut;
 }
 
+// ---------- Ajakan instal PWA ----------
+//
+// Peramban yang mendukung pemasangan menembakkan `beforeinstallprompt`
+// sekali saat halaman dimuat. Ditangkap di sini (lib.ts diimpor main.tsx
+// sebelum render) supaya TombolPasangAplikasi di Pengaturan bisa
+// menampilkannya saat pengguna memintanya — bukan otomatis. Bila
+// peramban tidak menembakkan event ini (tidak didukung / sudah
+// terpasang), tombol tidak pernah tampil dan tidak ada yang berubah.
+export interface PromptInstal {
+  prompt: () => Promise<void>;
+}
+
+let promptInstal: PromptInstal | null = null;
+const pendengarInstal = new Set<(p: PromptInstal | null) => void>();
+
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    promptInstal = e as unknown as PromptInstal;
+    pendengarInstal.forEach((f) => f(promptInstal));
+  });
+}
+
+/** Ajakan instal yang sedang ditahan, bila ada. */
+export function ambilPromptInstal(): PromptInstal | null {
+  return promptInstal;
+}
+
+/** Berlangganan perubahan ajakan instal; kembalikan fungsi berhenti. */
+export function langgananPromptInstal(
+  f: (p: PromptInstal | null) => void,
+): () => void {
+  pendengarInstal.add(f);
+  return () => {
+    pendengarInstal.delete(f);
+  };
+}
+
+/** Buang ajakan instal yang ditahan (dipanggil setelah prompt dipakai). */
+export function habiskanPromptInstal(): void {
+  promptInstal = null;
+  pendengarInstal.forEach((f) => f(null));
+}
+
+/**
+ * Hasil percobaan membuka mode pemilik: "ok" bila cookie pemilik
+ * tersetel dan halaman dimuat ulang; "tidak-cocok" bila kunci ditolak;
+ * "terlalu-banyak" bila server membatasi laju percobaan (429);
+ * "jaringan" bila permintaan gagal total (mis. server tidak terjangkau).
+ */
+export type HasilBukaModePemilik =
+  | "ok"
+  | "tidak-cocok"
+  | "terlalu-banyak"
+  | "jaringan";
+
 /**
  * Buka mode pemilik aplikasi di peramban ini (server mandiri).
  * Kunci dikirim lewat POST body ke /pemilik — TIDAK PERNAH lewat URL,
  * agar tidak tercatat di riwayat browser atau log server. Server
  * memasang cookie pemilik lalu mengarahkan kembali ke aplikasi.
- * Mengembalikan false bila kunci ditolak.
  */
-export async function bukaModePemilik(kunciPemilik: string): Promise<boolean> {
+export async function bukaModePemilik(
+  kunciPemilik: string,
+): Promise<HasilBukaModePemilik> {
   const kunci = kunciPemilik.trim();
-  if (!kunci) return false;
+  if (!kunci) return "tidak-cocok";
   // redirect manual: jangan ikuti 302 ke "/" di dalam fetch — cookie
   // pemilik dari respons 302 harus tersimpan dulu sebelum halaman
   // dimuat ulang; mengikuti redirect di dalam fetch membuat cookie
@@ -209,15 +266,23 @@ export async function bukaModePemilik(kunciPemilik: string): Promise<boolean> {
   // "opaqueredirect" yang statusnya 0, bukan 302 — jadi yang diperiksa
   // tipenya, bukan statusnya. Mengecek status membuat kunci yang benar
   // pun dilaporkan "tidak cocok" padahal cookie sudah tersetel.
-  const resp = await fetch("/pemilik", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ kunci }),
-    redirect: "manual",
-  });
-  if (resp.type !== "opaqueredirect") return false;
+  // Pengecualian: 429 dari pembatas laju dibaca dari statusnya, supaya
+  // tidak dilaporkan sebagai kunci yang salah.
+  let resp: Response;
+  try {
+    resp = await fetch("/pemilik", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kunci }),
+      redirect: "manual",
+    });
+  } catch {
+    return "jaringan";
+  }
+  if (resp.status === 429) return "terlalu-banyak";
+  if (resp.type !== "opaqueredirect") return "tidak-cocok";
   window.location.assign("/");
-  return true;
+  return "ok";
 }
 
 export interface TamuTempel {

@@ -93,7 +93,7 @@ function KartuTiket({
     <div className="rounded-xl border border-garis bg-lembar p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="font-serif text-lg font-bold">{tiket.judul}</p>
+          <p className="text-lg font-bold">{tiket.judul}</p>
           <p className="text-sm text-redup">
             {LABEL_KATEGORI_TIKET[tiket.kategori]} · oleh {tiket.namaPengaju}
             {untukPemilik ? ` · ${tiket.keluargaNama}` : ""} · dibuat{" "}

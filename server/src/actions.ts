@@ -21,7 +21,7 @@ type ActionsModule,
 type Ctx,
 type SpaceDb,
 } from "@hatch/space-sdk";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
 import * as schema from "./schema";
 import {
 bangunPdf,
@@ -1034,12 +1034,218 @@ async function sha256Hex(teks: string): Promise<string> {
     .join("");
 }
 
+// --- Rahasia server & enkripsi nilai tersimpan ---
+//
+// Ancaman temuan #3: satu kali baca catetamu.db membocorkan seluruh
+// sesi, token undangan, dan kunci OCR. Karena itu nilai rahasia tidak
+// lagi disimpan polos:
+// - Token sesi & token undangan acara: hanya hash SHA-256-nya
+//   ("sha256:<heks>"); nilai polos lama tetap dikenali (tidak diawali
+//   "sha256:") dan di-upgrade ke hash saat pertama dipakai.
+// - Kunci OCR & kunci_undangan: AES-GCM, format
+//   "enc:v1:<iv heks>.<cipher heks>"; nilai polos lama dikenali dan
+//   dibaca apa adanya sampai disimpan ulang.
+// Kunci enkripsi diturunkan dari rahasia server yang SUDAH ADA —
+// CATETAMU_KUNCI_PEMILIK (env, dipakai VPS) bila tersedia, kalau tidak
+// dari kunci_undangan di DB (mode lokal tanpa kunci pemilik; di sana
+// enkripsi hanya obfuscasi, karena kuncinya satu DB dengan datanya).
+// Rotasi CATETAMU_KUNCI_PEMILIK membuat nilai terenkripsi tidak bisa
+// dibuka — pulihkan nilai lama sebelum rotasi, atau simpan ulang kunci
+// OCR dan buat ulang tautan undangan digital.
+
+/** Kunci pemilik dari env (kosong bila tidak diset / placeholder). */
+function kunciPemilikEnv(): string {
+  try {
+    const env = (
+      globalThis as unknown as {
+        process?: { env?: Record<string, string | undefined> };
+      }
+    ).process?.env;
+    const nilai = env?.CATETAMU_KUNCI_PEMILIK ?? "";
+    return nilai === "GANTI-DENGAN-KUNCI-RAHASIA-PEMILIK" ? "" : nilai;
+  } catch {
+    return "";
+  }
+}
+
+async function kunciAesDariRahasia(rahasia: string): Promise<CryptoKey> {
+  const bahan = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`catetamu-enkripsi-v1:${rahasia}`),
+  );
+  return crypto.subtle.importKey("raw", bahan, "AES-GCM", false, [
+    "encrypt",
+    "decrypt",
+  ]);
+}
+
+async function enkripsiDenganKunci(
+  kunci: CryptoKey,
+  teks: string,
+): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    kunci,
+    new TextEncoder().encode(teks),
+  );
+  return `enc:v1:${heks(iv)}.${heks(new Uint8Array(data))}`;
+}
+
+async function dekripsiDenganKunci(
+  kunci: CryptoKey,
+  nilai: string,
+): Promise<string | null> {
+  const [ivHeks = "", dataHeks = ""] = nilai
+    .slice("enc:v1:".length)
+    .split(".");
+  if (ivHeks.length !== 24 || dataHeks.length === 0) return null;
+  try {
+    const jelas = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: dariHeks(ivHeks) },
+      kunci,
+      dariHeks(dataHeks),
+    );
+    return new TextDecoder().decode(jelas);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Buka nilai rahasia tersimpan: polos lama dikembalikan apa adanya,
+ * "enc:v1:..." didekripsi (coba kunci pemilik dulu, lalu kunci turunan
+ * kunci_undangan untuk nilai yang terenkripsi saat kunci pemilik belum
+ * ada). null = terenkripsi tapi tidak bisa dibuka dengan kunci yang ada.
+ */
+export async function bukaKunciTersimpan(
+  db: Db,
+  nilai: string,
+): Promise<string | null> {
+  if (!nilai.startsWith("enc:v1:")) return nilai;
+  const pemilik = kunciPemilikEnv();
+  if (pemilik) {
+    const jelas = await dekripsiDenganKunci(
+      await kunciAesDariRahasia(pemilik),
+      nilai,
+    );
+    if (jelas !== null) return jelas;
+  }
+  const undangan = await kunciUndangan(db).catch(() => null);
+  if (!undangan) return null;
+  return dekripsiDenganKunci(await kunciAesDariRahasia(undangan), nilai);
+}
+
+/** Enkripsi nilai rahasia untuk disimpan (polos lama di-upgrade di sini). */
+async function enkripsiKunciTersimpan(
+  db: Db,
+  teks: string,
+): Promise<string> {
+  const pemilik = kunciPemilikEnv();
+  const kunci = pemilik
+    ? await kunciAesDariRahasia(pemilik)
+    : await kunciAesDariRahasia(await kunciUndangan(db));
+  return enkripsiDenganKunci(kunci, teks);
+}
+
 async function kunciUndangan(db: Db): Promise<string> {
   const ada = await ambilPengaturan(db, "kunci_undangan");
-  if (ada) return ada;
+  if (ada) {
+    if (!ada.startsWith("enc:v1:")) {
+      // Nilai lama polos: enkripsi sekali bila ada kunci pemilik; tanpa
+      // kunci pemilik tidak ada kunci independen untuk menguncinya.
+      const pemilik = kunciPemilikEnv();
+      if (pemilik) {
+        await simpanPengaturan(
+          db,
+          "kunci_undangan",
+          await enkripsiDenganKunci(
+            await kunciAesDariRahasia(pemilik),
+            ada,
+          ),
+        );
+      }
+      return ada;
+    }
+    // Terenkripsi: hanya kunci pemilik yang bisa membukanya. Jangan
+    // pernah membuat kunci baru diam-diam di sini — itu mematikan semua
+    // tautan undangan digital yang sudah beredar.
+    const pemilik = kunciPemilikEnv();
+    if (!pemilik) {
+      throw new Error(
+        "Kunci undangan tersimpan terenkripsi, tetapi kunci pemilik tidak tersedia. Pulihkan CATETAMU_KUNCI_PEMILIK yang sama seperti saat enkripsi.",
+      );
+    }
+    const jelas = await dekripsiDenganKunci(
+      await kunciAesDariRahasia(pemilik),
+      ada,
+    );
+    if (jelas === null) {
+      throw new Error(
+        "Kunci undangan tidak bisa dibuka dengan kunci pemilik saat ini — kemungkinan kunci pemilik berubah. Pulihkan nilai CATETAMU_KUNCI_PEMILIK yang lama.",
+      );
+    }
+    return jelas;
+  }
   const baru = tokenAcak(40);
-  await simpanPengaturan(db, "kunci_undangan", baru);
+  const pemilik = kunciPemilikEnv();
+  await simpanPengaturan(
+    db,
+    "kunci_undangan",
+    pemilik
+      ? await enkripsiDenganKunci(await kunciAesDariRahasia(pemilik), baru)
+      : baru,
+  );
   return baru;
+}
+
+// --- Hash token sesi & undangan acara ---
+//
+// Format tersimpan: "sha256:<heks 64>". Awalan membedakan hash dari
+// token polos lama (32 / 12 karakter) tanpa menebak dari panjang.
+
+export async function hashTokenSesi(token: string): Promise<string> {
+  return `sha256:${await sha256Hex(`sesi:${token}`)}`;
+}
+
+async function hashTokenUndanganAcara(token: string): Promise<string> {
+  return `sha256:${await sha256Hex(`undangan-acara:${token.trim().toUpperCase()}`)}`;
+}
+
+function adalahHashToken(nilai: string): boolean {
+  return nilai.startsWith("sha256:") && nilai.length === 7 + 64;
+}
+
+/**
+ * Cari sesi berdasarkan token yang dibawa klien: cocokkan hash dulu,
+ * lalu token polos lama — bila ketemu polos, upgrade barisnya ke hash
+ * sekali ini (pola yang sama dengan upgrade hash kata sandi lama).
+ */
+export async function cariSesi(db: Db, tokenMentah: string) {
+  const hash = await hashTokenSesi(tokenMentah);
+  let rows = await db
+    .select()
+    .from(schema.sesiPengguna)
+    .where(eq(schema.sesiPengguna.token, hash));
+  let sesi = rows[0];
+  if (!sesi) {
+    rows = await db
+      .select()
+      .from(schema.sesiPengguna)
+      .where(eq(schema.sesiPengguna.token, tokenMentah));
+    const lama = rows[0];
+    // Hanya baris polos lama yang boleh cocok di sini: bila yang
+    // tersimpan sudah berupa hash, berarti yang dibawa klien adalah
+    // nilai hash curian dari DB — tolak, jangan "upgrade".
+    if (lama && !adalahHashToken(lama.token)) {
+      await db
+        .update(schema.sesiPengguna)
+        .set({ token: hash })
+        .where(eq(schema.sesiPengguna.token, tokenMentah));
+      sesi = { ...lama, token: hash };
+    }
+  }
+  return sesi ?? null;
 }
 
 const ABJAD_TOKEN_UNDANGAN = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -1116,6 +1322,42 @@ async function turunkanTokenUndangan(
 async function hashTokenUndangan(tokenMasukan: string): Promise<string> {
   const bersih = tokenMasukan.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
   return sha256Hex(`token-undangan:${bersih}`);
+}
+
+/** Panjang token undangan acara (12 karakter, abjad yang sama). */
+const PANJANG_TOKEN_UNDANGAN_ACARA = 12;
+
+/** Masa berlaku token undangan acara baru: 30 hari. */
+const MASA_TOKEN_UNDANGAN_ACARA_MS = 30 * 86_400_000;
+
+/**
+ * Token undangan acara diturunkan deterministik dari kunci rahasia
+ * server + id acara + versi (pola yang sama dengan undangan digital):
+ * yang tersimpan di DB hanya hash-nya, tapi pemilik tetap bisa
+ * menampilkan/menyalin token aktif kapan pun.
+ */
+async function turunkanTokenUndanganAcara(
+  db: Db,
+  acaraId: number,
+  versi: number,
+): Promise<string> {
+  const kunci = await kunciUndangan(db);
+  const hex = await sha256Hex(`${kunci}|undangan-acara|${acaraId}|${versi}`);
+  let token = "";
+  for (let i = 0; i < PANJANG_TOKEN_UNDANGAN_ACARA; i++) {
+    const byte = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    token += ABJAD_TOKEN_UNDANGAN[byte % ABJAD_TOKEN_UNDANGAN.length] ?? "A";
+  }
+  return token;
+}
+
+/** Token untuk ditampilkan ke pemilik: baris lama mengembalikan token polosnya. */
+async function tokenUndanganAcaraTampil(
+  db: Db,
+  und: { token: string; acaraId: number; versiToken: number },
+): Promise<string> {
+  if (!adalahHashToken(und.token)) return und.token;
+  return turunkanTokenUndanganAcara(db, und.acaraId, und.versiToken);
 }
 
 /**
@@ -1576,16 +1818,31 @@ function tokenAcak(panjang: number): string {
   return hasil;
 }
 
+// Magic-byte gambar: string MIME dari klien tidak bisa dipercaya, jadi
+// isi byte diperiksa sebelum berkas disimpan. JPEG diawali FF D8 FF,
+// PNG diawali 89 50 4E 47 ("…PNG"). 4 byte pertama cukup untuk keduanya.
+function adalahGambarJpegAtauPng(bytes: Buffer, mimeType: string): boolean {
+  if (bytes.length < 4) return false;
+  if (mimeType === "image/jpeg") {
+    return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  if (mimeType === "image/png") {
+    return (
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47
+    );
+  }
+  return false;
+}
+
 async function penggunaDariSesi(
   db: Db,
   tokenSesi?: string,
 ): Promise<PenggunaRow | null> {
   if (!tokenSesi) return null;
-  const sesiRows = await db
-    .select()
-    .from(schema.sesiPengguna)
-    .where(eq(schema.sesiPengguna.token, tokenSesi));
-  const sesi = sesiRows[0];
+  const sesi = await cariSesi(db, tokenSesi);
   if (!sesi || sesi.berakhirPada.getTime() <= Date.now()) return null;
   const rows = await db
     .select()
@@ -2753,6 +3010,9 @@ export const Actions = {
 
       const blobKey = `scan/${Date.now()}-${tokenAcak(8)}`;
       const bytes = Buffer.from(args.dataBase64, "base64");
+      if (!adalahGambarJpegAtauPng(bytes, args.mimeType)) {
+        throw new Error("Format foto harus JPG atau PNG.");
+      }
       await ctx.blobs.put(blobKey, bytes, { contentType: args.mimeType });
 
       let barisBersih: BarisEkstrak[];
@@ -3225,7 +3485,12 @@ export const Actions = {
       const acaraById = new Map(acaraRows.map((a) => [a.id, a]));
       const sel = (v: string | number) => {
         const s = String(v);
-        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+        // Netralkan formula spreadsheet: nilai yang diawali = + - @
+        // atau tab akan dieksekusi sebagai formula bila CSV dibuka
+        // di spreadsheet — awali dengan ' supaya diperlakukan teks.
+        const aman =
+          /^[=+\-@\t]/.test(s) ? `'${s}` : s;
+        return /[",\n]/.test(aman) ? `"${aman.replace(/"/g, '""')}"` : aman;
       };
       const barisCsv: string[] = [];
       if (args.acaraId !== null) {
@@ -3365,7 +3630,14 @@ export const Actions = {
           db.select().from(schema.kredensialOcr),
           daftarLangganan(db, rumah),
         ]);
-      const perPenyedia = new Map(kredRows.map((k) => [k.penyedia, k.kunci]));
+      const perPenyedia = new Map(
+        await Promise.all(
+          kredRows.map(async (k) => {
+            const jelas = await bukaKunciTersimpan(db, k.kunci);
+            return [k.penyedia, jelas] as const;
+          }),
+        ),
+      );
       const penyediaList = ["datalab", "gemini", "google_vision"] as const;
       return {
         batasScanGratis: batas,
@@ -3378,7 +3650,10 @@ export const Actions = {
             penyedia: p,
             label: LABEL_PENYEDIA[p] ?? p,
             tersimpan: kunci !== undefined,
-            samaran: kunci !== undefined ? samarkanKunci(kunci) : null,
+            samaran:
+              kunci !== undefined && kunci !== null
+                ? samarkanKunci(kunci)
+                : null,
           };
         }),
       };
@@ -3441,12 +3716,13 @@ export const Actions = {
     async handler(ctx, args) {
       wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
+      const tersimpan = await enkripsiKunciTersimpan(db, args.kunci);
       await db
         .insert(schema.kredensialOcr)
-        .values({ penyedia: args.penyedia, kunci: args.kunci })
+        .values({ penyedia: args.penyedia, kunci: tersimpan })
         .onConflictDoUpdate({
           target: schema.kredensialOcr.penyedia,
-          set: { kunci: args.kunci, updatedAt: new Date() },
+          set: { kunci: tersimpan, updatedAt: new Date() },
         });
       ctx.invalidateQueries();
       return { samaran: samarkanKunci(args.kunci) };
@@ -3532,7 +3808,11 @@ export const Actions = {
           throw new Error("Bukti transfer harus berupa foto JPG atau PNG.");
         }
         buktiKey = `bukti/${Date.now()}-${tokenAcak(8)}`;
-        await ctx.blobs.put(buktiKey, Buffer.from(args.bukti.dataBase64, "base64"), {
+        const buktiBytes = Buffer.from(args.bukti.dataBase64, "base64");
+        if (!adalahGambarJpegAtauPng(buktiBytes, args.bukti.mimeType)) {
+          throw new Error("Bukti transfer harus berupa foto JPG atau PNG.");
+        }
+        await ctx.blobs.put(buktiKey, buktiBytes, {
           contentType: args.bukti.mimeType,
         });
       }
@@ -3822,8 +4102,12 @@ export const Actions = {
         .from(schema.pengguna)
         .where(eq(schema.pengguna.email, email));
       if (ada[0]) {
+        // Pesan sengaja generik: tidak membedakan "email sudah
+        // terdaftar" dari "pendaftaran berhasil", agar keberadaan
+        // email tidak bisa dienumerasi (rate limit register tetap
+        // berlaku sebagai penyeimbang).
         throw new Error(
-          "Email ini sudah terdaftar. Silakan masuk dengan akun tersebut.",
+          "Jika email belum terdaftar, akunmu sudah dibuat dan kamu bisa masuk. Jika sudah terdaftar, masuk dengan akun tersebut.",
         );
       }
       const kelRows = await db
@@ -3849,7 +4133,7 @@ export const Actions = {
         .where(eq(schema.keluarga.id, kel.id));
       const token = `${tokenAcak(16)}${tokenAcak(16)}`;
       await db.insert(schema.sesiPengguna).values({
-        token,
+        token: await hashTokenSesi(token),
         penggunaId: user.id,
         berakhirPada: new Date(Date.now() + 30 * 86_400_000),
       });
@@ -3911,8 +4195,19 @@ export const Actions = {
         );
       }
       const token = `${tokenAcak(16)}${tokenAcak(16)}`;
+      // Bersihkan sesi kedaluwarsa pengguna ini saat login (satu
+      // delete). Tidak menyentuh sesi aktif dan tidak menyentuh
+      // logika upgrade hash sesi di cariSesi sama sekali.
+      await db
+        .delete(schema.sesiPengguna)
+        .where(
+          and(
+            eq(schema.sesiPengguna.penggunaId, user.id),
+            lt(schema.sesiPengguna.berakhirPada, new Date()),
+          ),
+        );
       await db.insert(schema.sesiPengguna).values({
-        token,
+        token: await hashTokenSesi(token),
         penggunaId: user.id,
         berakhirPada: new Date(Date.now() + 30 * 86_400_000),
       });
@@ -3938,9 +4233,51 @@ export const Actions = {
       const db = ctx.db<typeof schema>();
       await db
         .delete(schema.sesiPengguna)
-        .where(eq(schema.sesiPengguna.token, args.tokenSesi));
+        .where(
+          inArray(schema.sesiPengguna.token, [
+            await hashTokenSesi(args.tokenSesi),
+            args.tokenSesi,
+          ]),
+        );
       ctx.invalidateQueries();
       return { ok: true };
+    },
+  }),
+
+  logoutAllDevices: defineAction({
+    description:
+      "Keluar dari semua perangkat: menghapus semua sesi login akun ini KECUALI sesi yang sedang dipakai untuk memanggil aksi ini, jadi perangkat ini tetap masuk sementara perangkat lain langsung kehilangan akses.",
+    request: z.object({ tokenSesi: z.string().max(200) }),
+    response: z.object({ ok: z.boolean(), dicabut: z.number() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const pengguna = await penggunaDariSesi(db, args.tokenSesi);
+      if (!pengguna) {
+        throw new Error("Silakan masuk terlebih dahulu.");
+      }
+      const sesiIni = await cariSesi(db, args.tokenSesi);
+      const semua = await db
+        .select()
+        .from(schema.sesiPengguna)
+        .where(eq(schema.sesiPengguna.penggunaId, pengguna.id));
+      // Hapus semua sesi lain; sesi pemanggil dipertahankan supaya
+      // perangkat ini tetap masuk. Bandingkan dengan hash (format
+      // tersimpan) dan token polos lama — pola yang sama dengan
+      // logoutAccount.
+      const simpan = new Set<string>();
+      if (sesiIni) simpan.add(sesiIni.token);
+      simpan.add(await hashTokenSesi(args.tokenSesi));
+      simpan.add(args.tokenSesi);
+      let dicabut = 0;
+      for (const s of semua) {
+        if (simpan.has(s.token)) continue;
+        await db
+          .delete(schema.sesiPengguna)
+          .where(eq(schema.sesiPengguna.token, s.token));
+        dicabut += 1;
+      }
+      ctx.invalidateQueries();
+      return { ok: true, dicabut };
     },
   }),
 
@@ -4057,7 +4394,7 @@ export const Actions = {
       const penggunaRows = await db.select().from(schema.pengguna);
       const peta = new Map(penggunaRows.map((p) => [p.id, p]));
       return {
-        token: aktif?.token ?? null,
+        token: aktif ? await tokenUndanganAcaraTampil(db, aktif) : null,
         dibuatPada: aktif ? aktif.createdAt.toISOString() : null,
         anggotaBolehEkspor: ac.anggotaBolehEkspor,
         anggota: anggotaRows.map((a) => ({
@@ -4098,12 +4435,21 @@ export const Actions = {
             eq(schema.undanganAcara.aktif, true),
           ),
         );
-      const token = tokenAcak(12);
+      const versiSebelumnya = await db
+        .select({ versi: schema.undanganAcara.versiToken })
+        .from(schema.undanganAcara)
+        .where(eq(schema.undanganAcara.acaraId, ac.id))
+        .orderBy(desc(schema.undanganAcara.versiToken))
+        .limit(1);
+      const versi = (versiSebelumnya[0]?.versi ?? 0) + 1;
+      const token = await turunkanTokenUndanganAcara(db, ac.id, versi);
       await db.insert(schema.undanganAcara).values({
         keluargaId: ac.keluargaId,
         acaraId: ac.id,
-        token,
+        token: await hashTokenUndanganAcara(token),
         aktif: true,
+        berakhirPada: new Date(Date.now() + MASA_TOKEN_UNDANGAN_ACARA_MS),
+        versiToken: versi,
       });
       ctx.invalidateQueries();
       return { token };
@@ -4190,14 +4536,38 @@ export const Actions = {
           "Kamu harus masuk dulu (atau mendaftar) sebelum membuka undangan ini. Buka menu Akun, masuk, lalu buka kembali tautan undangannya.",
         );
       }
-      const undRows = await db
+      const kode = args.tokenUndangan.trim().toUpperCase();
+      const hash = await hashTokenUndanganAcara(kode);
+      let undRows = await db
         .select()
         .from(schema.undanganAcara)
-        .where(eq(schema.undanganAcara.token, args.tokenUndangan.trim().toUpperCase()));
-      const und = undRows[0];
+        .where(eq(schema.undanganAcara.token, hash));
+      let und = undRows[0];
+      if (!und) {
+        // Baris lama polos: verifikasi sekali lalu upgrade ke hash.
+        // Baris yang tersimpan sudah berupa hash tidak boleh cocok di
+        // sini — yang dibawa adalah nilai hash curian dari DB.
+        undRows = await db
+          .select()
+          .from(schema.undanganAcara)
+          .where(eq(schema.undanganAcara.token, kode));
+        const lama = undRows[0];
+        if (lama && !adalahHashToken(lama.token)) {
+          await db
+            .update(schema.undanganAcara)
+            .set({ token: hash })
+            .where(eq(schema.undanganAcara.id, lama.id));
+          und = { ...lama, token: hash };
+        }
+      }
       if (!und || !und.aktif) {
         throw new Error(
           "Tautan undangan tidak ditemukan atau sudah dinonaktifkan pemilik acara. Minta tautan terbaru kepada pemilik acara.",
+        );
+      }
+      if (und.berakhirPada && und.berakhirPada.getTime() <= Date.now()) {
+        throw new Error(
+          "Tautan undangan ini sudah kedaluwarsa (berlaku 30 hari). Minta tautan terbaru kepada pemilik acara.",
         );
       }
       if (und.keluargaId === pengguna.keluargaId) {
@@ -4551,7 +4921,14 @@ export const Actions = {
       const scanBulan = scanRows.filter(
         (s) => s.createdAt.getTime() >= awalBulan.getTime(),
       );
-      const perPenyedia = new Map(kredRows.map((k) => [k.penyedia, k.kunci]));
+      const perPenyedia = new Map(
+        await Promise.all(
+          kredRows.map(async (k) => {
+            const jelas = await bukaKunciTersimpan(db, k.kunci);
+            return [k.penyedia, jelas] as const;
+          }),
+        ),
+      );
       const penyediaList = ["datalab", "gemini", "google_vision"] as const;
       return {
         totalKeluarga: keluargaRows.length,
@@ -4589,7 +4966,10 @@ export const Actions = {
             penyedia: p,
             label: LABEL_PENYEDIA[p] ?? p,
             tersimpan: kunci !== undefined,
-            samaran: kunci !== undefined ? samarkanKunci(kunci) : null,
+            samaran:
+              kunci !== undefined && kunci !== null
+                ? samarkanKunci(kunci)
+                : null,
           };
         }),
       };
@@ -4815,94 +5195,91 @@ export const Actions = {
         );
       }
       // Kumpulkan dulu yang perlu dihitung / dihapus berkasnya.
-      const [akun, acaraKeluarga, catatanKeluarga, scanKeluarga, tiketKeluarga, permintaanKeluarga, undanganKeluarga] =
-        await Promise.all([
-          db.select().from(schema.pengguna).where(eq(schema.pengguna.keluargaId, kel.id)),
-          db.select().from(schema.acara).where(eq(schema.acara.keluargaId, kel.id)),
-          db.select().from(schema.catatanTamu).where(eq(schema.catatanTamu.keluargaId, kel.id)),
-          db.select().from(schema.hasilScan).where(eq(schema.hasilScan.keluargaId, kel.id)),
-          db.select().from(schema.tiketBantuan).where(eq(schema.tiketBantuan.keluargaId, kel.id)),
-          db.select().from(schema.permintaanPembelian).where(eq(schema.permintaanPembelian.keluargaId, kel.id)),
-          db.select().from(schema.undanganDigital).where(eq(schema.undanganDigital.keluargaId, kel.id)),
-        ]);
+      const [
+        akun,
+        acaraKeluarga,
+        catatanKeluarga,
+        scanKeluarga,
+        tiketKeluarga,
+        permintaanKeluarga,
+        undanganKeluarga,
+        pengumumanKeluarga,
+      ] = await Promise.all([
+        db.select().from(schema.pengguna).where(eq(schema.pengguna.keluargaId, kel.id)),
+        db.select().from(schema.acara).where(eq(schema.acara.keluargaId, kel.id)),
+        db.select().from(schema.catatanTamu).where(eq(schema.catatanTamu.keluargaId, kel.id)),
+        db.select().from(schema.hasilScan).where(eq(schema.hasilScan.keluargaId, kel.id)),
+        db.select().from(schema.tiketBantuan).where(eq(schema.tiketBantuan.keluargaId, kel.id)),
+        db.select().from(schema.permintaanPembelian).where(eq(schema.permintaanPembelian.keluargaId, kel.id)),
+        db.select().from(schema.undanganDigital).where(eq(schema.undanganDigital.keluargaId, kel.id)),
+        db.select().from(schema.pengumuman).where(eq(schema.pengumuman.sasaranKeluargaId, kel.id)),
+      ]);
       const kunciBerkas = [
         ...scanKeluarga.map((s) => s.fotoBlobKey),
         ...permintaanKeluarga.map((p) => p.buktiBlobKey),
         ...undanganKeluarga.map((u) => u.fotoBlobKey),
       ].filter((k): k is string => !!k);
-      // Cabut sesi login keluarga supaya akunnya tidak bisa masuk lagi.
-      for (const p of akun) {
-        await db
-          .delete(schema.sesiPengguna)
-          .where(eq(schema.sesiPengguna.penggunaId, p.id));
-        await db
+      // Seluruh penghapusan DB berjalan dalam SATU batch atomik (libsql
+      // lokal mengeksekusi batch dalam satu transaksi): bila satu
+      // pernyataan gagal, tidak ada baris yang terhapus — keluarga tidak
+      // pernah tertinggal setengah terhapus. `db.transaction` sengaja
+      // tidak dipakai: tipe SpaceDb (SDK Muse maupun shim mandiri)
+      // tidak mengeksposnya, jadi pemakaian itu merusak typecheck;
+      // batch sudah ada di Pick dan cukup di sini.
+      // Baris yatim ikut dihapus: undangan/anggota acara keluarga LAIN
+      // untuk acara keluarga ini (acaraId), dan penanda pengumuman
+      // ditutup milik pengguna keluarga lain (pengumumanId) — keduanya
+      // lolos dari penghapusan lama yang hanya memakai keluargaId.
+      // inArray dengan larik kosong aman (drizzle: `false`, tak ada
+      // baris terhapus), jadi batch ini satu literal tanpa spread —
+      // generik db.batch (drizzle-orm 0.45) menuntut tupel, dan spread
+      // larik dinamis merusak inferensi tupel itu.
+      const idAkun = akun.map((p) => p.id);
+      const idTiket = tiketKeluarga.map((t) => t.id);
+      const idAcara = acaraKeluarga.map((a) => a.id);
+      const idPengumuman = pengumumanKeluarga.map((p) => p.id);
+      await db.batch([
+        // Cabut sesi login keluarga supaya akunnya tidak bisa masuk lagi.
+        db.delete(schema.sesiPengguna).where(inArray(schema.sesiPengguna.penggunaId, idAkun)),
+        db
           .delete(schema.pengumumanDitutup)
-          .where(eq(schema.pengumumanDitutup.penggunaKunci, String(p.id)));
-      }
-      // Hapus anak-anak dulu (urutan aman terhadap referensi), baru induknya.
-      for (const t of tiketKeluarga) {
-        await db
-          .delete(schema.balasanTiket)
-          .where(eq(schema.balasanTiket.tiketId, t.id));
-      }
-      await db
-        .delete(schema.tiketBantuan)
-        .where(eq(schema.tiketBantuan.keluargaId, kel.id));
-      await db
-        .delete(schema.pengembalianDana)
-        .where(eq(schema.pengembalianDana.keluargaId, kel.id));
-      await db
-        .delete(schema.langgananAktif)
-        .where(eq(schema.langgananAktif.keluargaId, kel.id));
-      await db
-        .delete(schema.permintaanPembelian)
-        .where(eq(schema.permintaanPembelian.keluargaId, kel.id));
-      await db
-        .delete(schema.tamuUndangan)
-        .where(eq(schema.tamuUndangan.keluargaId, kel.id));
-      await db
-        .delete(schema.undanganDigital)
-        .where(eq(schema.undanganDigital.keluargaId, kel.id));
-      await db
-        .delete(schema.anggotaAcara)
-        .where(eq(schema.anggotaAcara.keluargaId, kel.id));
-      await db
-        .delete(schema.undanganAcara)
-        .where(eq(schema.undanganAcara.keluargaId, kel.id));
-      await db
-        .delete(schema.barisDrafScan)
-        .where(eq(schema.barisDrafScan.keluargaId, kel.id));
-      await db
-        .delete(schema.hasilScan)
-        .where(eq(schema.hasilScan.keluargaId, kel.id));
-      await db
-        .delete(schema.catatanTamu)
-        .where(eq(schema.catatanTamu.keluargaId, kel.id));
-      await db
-        .delete(schema.orang)
-        .where(eq(schema.orang.keluargaId, kel.id));
-      await db
-        .delete(schema.acara)
-        .where(eq(schema.acara.keluargaId, kel.id));
-      await db
-        .delete(schema.pengumuman)
-        .where(eq(schema.pengumuman.sasaranKeluargaId, kel.id));
-      await db
-        .delete(schema.pengguna)
-        .where(eq(schema.pengguna.keluargaId, kel.id));
-      await db
-        .delete(schema.keluarga)
-        .where(eq(schema.keluarga.id, kel.id));
+          .where(inArray(schema.pengumumanDitutup.penggunaKunci, idAkun.map(String))),
+        db.delete(schema.balasanTiket).where(inArray(schema.balasanTiket.tiketId, idTiket)),
+        // Anak dari acara keluarga ini dulu, termasuk milik keluarga
+        // lain — baru induknya (urutan aman terhadap referensi).
+        db.delete(schema.anggotaAcara).where(inArray(schema.anggotaAcara.acaraId, idAcara)),
+        db.delete(schema.undanganAcara).where(inArray(schema.undanganAcara.acaraId, idAcara)),
+        db
+          .delete(schema.pengumumanDitutup)
+          .where(inArray(schema.pengumumanDitutup.pengumumanId, idPengumuman)),
+        db.delete(schema.tiketBantuan).where(eq(schema.tiketBantuan.keluargaId, kel.id)),
+        db.delete(schema.pengembalianDana).where(eq(schema.pengembalianDana.keluargaId, kel.id)),
+        db.delete(schema.langgananAktif).where(eq(schema.langgananAktif.keluargaId, kel.id)),
+        db.delete(schema.permintaanPembelian).where(eq(schema.permintaanPembelian.keluargaId, kel.id)),
+        db.delete(schema.tamuUndangan).where(eq(schema.tamuUndangan.keluargaId, kel.id)),
+        db.delete(schema.undanganDigital).where(eq(schema.undanganDigital.keluargaId, kel.id)),
+        db.delete(schema.anggotaAcara).where(eq(schema.anggotaAcara.keluargaId, kel.id)),
+        db.delete(schema.undanganAcara).where(eq(schema.undanganAcara.keluargaId, kel.id)),
+        db.delete(schema.barisDrafScan).where(eq(schema.barisDrafScan.keluargaId, kel.id)),
+        db.delete(schema.hasilScan).where(eq(schema.hasilScan.keluargaId, kel.id)),
+        db.delete(schema.catatanTamu).where(eq(schema.catatanTamu.keluargaId, kel.id)),
+        db.delete(schema.orang).where(eq(schema.orang.keluargaId, kel.id)),
+        db.delete(schema.acara).where(eq(schema.acara.keluargaId, kel.id)),
+        db.delete(schema.pengumuman).where(eq(schema.pengumuman.sasaranKeluargaId, kel.id)),
+        db.delete(schema.pengguna).where(eq(schema.pengguna.keluargaId, kel.id)),
+        db.delete(schema.keluarga).where(eq(schema.keluarga.id, kel.id)),
+        // Log penghapusan disimpan sebagai jejak audit pemilik; ikut
+        // dalam batch yang sama supaya gagalnya penghapusan tidak
+        // meninggalkan log atas keluarga yang masih ada.
+        db.insert(schema.logTindakanPemilik).values({
+          tindakan: "hapus_keluarga",
+          keluargaId: kel.id,
+          rincian: `Keluarga "${kel.nama}" dihapus permanen beserta ${acaraKeluarga.length} acara, ${catatanKeluarga.length} tamu, ${scanKeluarga.length} scan. Alasan: ${args.alasan}`,
+        }),
+      ]);
       // Berkas dihapus belakangan (rmSync force: berkas yang sudah tidak
-      // ada tidak menggagalkan penghapusan); log penghapusan disimpan
-      // sebagai jejak audit pemilik.
+      // ada tidak menggagalkan penghapusan).
       for (const kunci of kunciBerkas) await ctx.blobs.delete(kunci);
-      await catatLogPemilik(
-        db,
-        "hapus_keluarga",
-        kel.id,
-        `Keluarga "${kel.nama}" dihapus permanen beserta ${acaraKeluarga.length} acara, ${catatanKeluarga.length} tamu, ${scanKeluarga.length} scan. Alasan: ${args.alasan}`,
-      );
       ctx.invalidateQueries();
       return {
         ok: true,
@@ -5647,6 +6024,15 @@ export const Actions = {
           "Template tidak ditemukan. Pilih template yang tersedia dari daftar template pemilik server.",
         );
       }
+      // Tautan peta dirender sebagai <a href> di halaman undangan
+      // publik — hanya skema http(s) yang diizinkan, supaya skema
+      // seperti javascript: tidak pernah tersimpan.
+      const tautanPeta = args.tautanPeta?.trim() ? args.tautanPeta.trim() : null;
+      if (tautanPeta && !/^https?:\/\//i.test(tautanPeta)) {
+        throw new Error(
+          "Tautan peta harus diawali http:// atau https://.",
+        );
+      }
       const premium = await premiumUndanganAktif(db, ac);
       const existing = await ambilUndanganAcara(db, ac.id);
       if (
@@ -5673,18 +6059,20 @@ export const Actions = {
           throw new Error("Format foto sampul harus JPG atau PNG.");
         }
         const key = `undangan-digital/${ac.id}-${tokenAcak(10)}`;
-        await ctx.blobs.put(
-          key,
-          Buffer.from(args.foto.dataBase64, "base64"),
-          { contentType: args.foto.mimeType },
-        );
+        const fotoBytes = Buffer.from(args.foto.dataBase64, "base64");
+        if (!adalahGambarJpegAtauPng(fotoBytes, args.foto.mimeType)) {
+          throw new Error("Format foto sampul harus JPG atau PNG.");
+        }
+        await ctx.blobs.put(key, fotoBytes, {
+          contentType: args.foto.mimeType,
+        });
         fotoBlobKey = key;
       }
       const isi = {
         templateId: args.templateId,
         pengundang: args.pengundang,
         waktu: args.waktu?.trim() ? args.waktu.trim() : null,
-        tautanPeta: args.tautanPeta?.trim() ? args.tautanPeta.trim() : null,
+        tautanPeta,
         pesan: args.pesan?.trim() ? args.pesan.trim() : null,
         fotoBlobKey,
         updatedAt: new Date(),
@@ -6375,12 +6763,38 @@ export const Actions = {
         }
       }
       if (terbaik) {
+        // "Ubah jawaban" (fix #3) harus tetap jalan: tamu yang sama
+        // mengirim ulang dengan nama+alamat yang SAMA PERSIS dengan
+        // barisnya boleh mengubah jawabannya. Tapi kecocokan yang
+        // hanya fuzzy ("Budi" vs "Budi Santoso") pada baris yang
+        // SUDAH menjawab ditolak — itu bisa jadi orang lain yang
+        // menebak nama dari daftar undangan.
+        const cocokEksak =
+          normalisasi(nama) === normalisasi(terbaik.row.nama) &&
+          normalisasi(alamat) === normalisasi(terbaik.row.alamat);
+        if (terbaik.row.rsvpStatus !== "belum" && !cocokEksak) {
+          throw new Error(
+            "Nama ini sudah menjawab undangan ini. Bila ini jawabanmu dan kamu ingin mengubahnya, kirim ulang dengan nama dan alamat yang sama persis seperti saat pertama menjawab.",
+          );
+        }
         await db
           .update(schema.tamuUndangan)
           .set(isiRsvp)
           .where(eq(schema.tamuUndangan.id, terbaik.row.id));
         ctx.invalidateQueries();
         return { ok: true, tamuNama: terbaik.row.nama, status: args.status };
+      }
+      // Batas tamu BARU dari tautan umum: 20 per undangan. Dihitung
+      // dari penanda dariTautanUmum (kolom baru, migrasi 0010) —
+      // tamu undangan biasa tidak ikut terhitung walau menjawab
+      // cepat setelah ditambahkan pengundang.
+      const baruDariUmum = tamuRows.filter(
+        (t) => t.dariTautanUmum === 1,
+      ).length;
+      if (baruDariUmum >= 20) {
+        throw new Error(
+          "Pendaftaran tamu baru lewat tautan umum untuk undangan ini sudah mencapai batas (20 tamu). Minta pengundang menambahkan namamu ke daftar tamu.",
+        );
       }
       const baru = await db
         .insert(schema.tamuUndangan)
@@ -6391,6 +6805,7 @@ export const Actions = {
           nama,
           alamat,
           orangId: null,
+          dariTautanUmum: 1,
           ...isiRsvp,
         })
         .returning({ id: schema.tamuUndangan.id });

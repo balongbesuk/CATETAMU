@@ -196,7 +196,7 @@ export function KartuAcara({
       className="w-full rounded-xl border border-garis bg-lembar p-4 text-left"
     >
       <span className="flex items-baseline justify-between gap-3">
-        <span className="font-serif text-lg font-bold">{acara.nama}</span>
+        <span className="text-lg font-bold">{acara.nama}</span>
         <span className="text-sm whitespace-nowrap text-redup">
           {formatTanggal(acara.tanggal)}
         </span>
@@ -230,6 +230,14 @@ function PopupPanel({
   onTutup: () => void;
   children: ReactNode;
 }) {
+  // Escape menutup popup — sama seperti tombol × dan backdrop.
+  useEffect(() => {
+    function saatTombol(e: KeyboardEvent) {
+      if (e.key === "Escape") onTutup();
+    }
+    window.addEventListener("keydown", saatTombol);
+    return () => window.removeEventListener("keydown", saatTombol);
+  }, [onTutup]);
   return (
     <div
       className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4"
@@ -441,14 +449,20 @@ function BarisCatatan({
 
 function FormulirManual({
   acaraId,
+  nilaiAwal,
+  onUbahNilai,
   onTersimpan,
 }: {
   acaraId: number;
+  /** Ketikan terakhir (dari induk) — dipulihkan saat popup dibuka lagi. */
+  nilaiAwal: { nama: string; alamat: string; nominalTeks: string };
+  /** Dipanggil tiap ketikan berubah, supaya induk menyimpan drafnya. */
+  onUbahNilai: (v: { nama: string; alamat: string; nominalTeks: string }) => void;
   onTersimpan: () => void;
 }) {
-  const [nama, setNama] = useState("");
-  const [alamat, setAlamat] = useState("");
-  const [nominalTeks, setNominalTeks] = useState("");
+  const [nama, setNama] = useState(nilaiAwal.nama);
+  const [alamat, setAlamat] = useState(nilaiAwal.alamat);
+  const [nominalTeks, setNominalTeks] = useState(nilaiAwal.nominalTeks);
   const [kandidat, setKandidat] = useState<Kandidat[] | null>(null);
   const [tautan, setTautan] = useState<number | null>(null);
   const [galat, setGalat] = useState("");
@@ -546,6 +560,11 @@ function FormulirManual({
             onChange={(e) => {
               setNama(e.target.value);
               setKandidat(null);
+              onUbahNilai({
+                nama: e.target.value,
+                alamat,
+                nominalTeks,
+              });
             }}
             className="mt-1 w-full rounded-md border border-garis bg-lembar px-3 py-2"
           />
@@ -559,6 +578,11 @@ function FormulirManual({
             onChange={(e) => {
               setAlamat(e.target.value);
               setKandidat(null);
+              onUbahNilai({
+                nama,
+                alamat: e.target.value,
+                nominalTeks,
+              });
             }}
             className="mt-1 w-full rounded-md border border-garis bg-lembar px-3 py-2"
           />
@@ -569,7 +593,11 @@ function FormulirManual({
             inputMode="numeric"
             aria-label="Nominal Rupiah"
             value={nominalTeks}
-            onChange={(e) => setNominalTeks(formatKetikNominal(e.target.value))}
+            onChange={(e) => {
+              const berikut = formatKetikNominal(e.target.value);
+              setNominalTeks(berikut);
+              onUbahNilai({ nama, alamat, nominalTeks: berikut });
+            }}
             placeholder="100.000"
             className="mt-1 w-full rounded-md border border-garis bg-lembar px-3 py-2"
           />
@@ -624,6 +652,14 @@ export function DetailAcara({
   const [tampilUbahAcara, setTampilUbahAcara] = useState(false);
   const [yakinHapusAcara, setYakinHapusAcara] = useState(false);
   const [info, setInfo] = useState("");
+  // Ketikan Tambah Manual disimpan di induk, bukan di FormulirManual
+  // saja: menutup popup (× / backdrop / Escape) tidak membuangnya —
+  // dibuka lagi, ketikan terakhir sudah terisi kembali.
+  const [drafManual, setDrafManual] = useState({
+    nama: "",
+    alamat: "",
+    nominalTeks: "",
+  });
   // Dipakai PopupPanel scan agar × / backdrop menutup lewat tutup()
   // ScanFlow (simpan draf dulu bila di pratinjau).
   const scanTutupRef = useRef<(() => void) | null>(null);
@@ -645,16 +681,25 @@ export function DetailAcara({
     };
   }, [popupTerbuka]);
 
-  // Form Ubah Acara masih dirender di bawah tombol; tanpa scroll, layar
-  // tidak bergerak dan tombol terlihat tidak berfungsi.
-  const gulirKePanel = (id: string) =>
-    window.setTimeout(
-      () =>
-        document
-          .getElementById(id)
-          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
-      60,
-    );
+  // Scroll ke panel yang baru dibuka (Ubah Acara) atau ke info sukses
+  // (sesudah Konfirmasi & Simpan): target disimpan di state, lalu
+  // useEffect menggulir SETELAH panel itu dirender — tanpa setTimeout
+  // yang menebak-nebak kapan render selesai.
+  const [panelGulirId, setPanelGulirId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!panelGulirId) return;
+    document
+      .getElementById(panelGulirId)
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setPanelGulirId(null);
+  }, [
+    panelGulirId,
+    tampilScan,
+    tampilManual,
+    tampilUbahAcara,
+    drafDibukaId,
+    info,
+  ]);
 
   const hapusAcara = useMutation({
     mutationFn: (id: number) => api.deleteEvent({ id }),
@@ -684,7 +729,10 @@ export function DetailAcara({
   if (detail.error || !detail.data) {
     return (
       <div>
-        <PesanGagal pesan="Acara tidak dapat dimuat." />
+        <PesanGagal
+          pesan="Acara tidak dapat dimuat."
+          onCobaLagi={() => void detail.refetch()}
+        />
         <button
           type="button"
           onClick={onKembali}
@@ -806,7 +854,7 @@ export function DetailAcara({
           <button
             type="button"
             onClick={() => {
-              if (!tampilUbahAcara) gulirKePanel("panel-ubah-acara");
+              if (!tampilUbahAcara) setPanelGulirId("panel-ubah-acara");
               setTampilUbahAcara((v) => !v);
             }}
             className="rounded-lg border border-garis px-4 py-3"
@@ -820,7 +868,11 @@ export function DetailAcara({
       )}
 
       {info && (
-        <p role="status" className="mt-3 text-sm font-medium text-zamrud">
+        <p
+          id="info-selesai-scan"
+          role="status"
+          className="mt-3 scroll-mt-20 text-sm font-medium text-zamrud"
+        >
           {info}
         </p>
       )}
@@ -923,6 +975,7 @@ export function DetailAcara({
               setTampilScan(false);
               setDrafDibukaId(null);
               setInfo(`${n} catatan tamu tersimpan dari hasil scan.`);
+              setPanelGulirId("info-selesai-scan");
               segarkan();
             }}
           />
@@ -934,7 +987,15 @@ export function DetailAcara({
           label="Tambah Data Manual"
           onTutup={() => setTampilManual(false)}
         >
-          <FormulirManual acaraId={acaraId} onTersimpan={segarkan} />
+          <FormulirManual
+            acaraId={acaraId}
+            nilaiAwal={drafManual}
+            onUbahNilai={setDrafManual}
+            onTersimpan={() => {
+              setDrafManual({ nama: "", alamat: "", nominalTeks: "" });
+              segarkan();
+            }}
+          />
         </PopupPanel>
       )}
 

@@ -215,8 +215,19 @@ export const undanganAcara = sqliteTable("undangan_acara", {
   acaraId: integer("acara_id")
     .notNull()
     .references(() => acara.id),
+  // SHA-256 token ("sha256:<heks>") pada baris baru; token polos 12
+  // karakter pada baris lama tetap dikenali dan di-upgrade ke hash saat
+  // pertama dipakai (lihat openInvitation).
   token: text("token").notNull().unique(),
   aktif: integer("aktif", { mode: "boolean" }).notNull().default(true),
+  // Token baru berlaku 30 hari; kosong = tanpa kedaluwarsa (baris lama
+  // yang tokennya sudah beredar sebelum fitur ini ada).
+  berakhirPada: integer("berakhir_pada", { mode: "timestamp_ms" }),
+  // Versi token untuk penurunan deterministik (lihat
+  // turunkanTokenUndanganAcara): membuat tautan baru menaikkan versi
+  // sehingga token lama mati, dan pemilik tetap bisa menampilkan token
+  // aktif tanpa token polos tersimpan.
+  versiToken: integer("versi_token").notNull().default(1),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
@@ -450,6 +461,12 @@ export const tamuUndangan = sqliteTable("tamu_undangan", {
   // Awalan token yang mengikuti judul acara saat token dibuat
   // (lihat undanganDigital.awalanToken).
   awalanToken: text("awalan_token"),
+  // 1 = baris dibuat lewat RSVP tautan umum (submitRsvp tanpa
+  // tautan personal), 0 = ditambahkan pengundang. Dipakai untuk
+  // batas tamu baru dari tautan umum (20 per undangan) — tamu
+  // undangan biasa yang menjawab cepat setelah ditambahkan tidak
+  // boleh ikut terhitung.
+  dariTautanUmum: integer("dari_tautan_umum").notNull().default(0),
   rsvpStatus: text("rsvp_status", {
     enum: ["belum", "hadir", "tidak_hadir", "belum_pasti"],
   })

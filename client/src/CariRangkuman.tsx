@@ -23,7 +23,7 @@ function KartuHasilOrang({ orang }: { orang: RingkasanOrang }) {
         className="w-full text-left"
       >
         <span className="flex items-baseline justify-between gap-3">
-          <span className="font-serif text-lg font-bold">{orang.nama}</span>
+          <span className="text-lg font-bold">{orang.nama}</span>
           <span className="font-bold whitespace-nowrap text-emas">
             {formatRupiah(orang.totalNominal)}
           </span>
@@ -74,7 +74,7 @@ export function HalamanCari({ kataAwal }: { kataAwal?: string }) {
         />
         <button
           type="submit"
-          className="rounded-lg bg-zamrud-gelap px-5 py-3 font-semibold text-white dark:text-[#10240f]"
+          className="rounded-lg bg-zamrud-gelap px-5 py-3 font-semibold text-di-atas-aksen"
         >
           Cari
         </button>
@@ -215,7 +215,7 @@ export function HalamanRangkuman() {
                   key={a.id}
                   className="rounded-xl border border-garis bg-lembar p-4"
                 >
-                  <p className="font-serif text-lg font-bold">{a.nama}</p>
+                  <p className="text-lg font-bold">{a.nama}</p>
                   <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-5">
                     <div>
                       <dt className="text-redup">Tamu</dt>

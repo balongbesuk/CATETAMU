@@ -6,10 +6,11 @@
 // - inference.complete -> OCR berbayar sesuai tingkatan PRD 5.8:
 //   Datalab/Chandra (utama) -> Gemini AI Studio (cadangan) ->
 //   Google Vision (terakhir, teks saja + uraian baris sederhana).
-//   API key dibaca dari tabel kredensial_ocr — diatur pengguna dari
-//   dalam aplikasi (Pengaturan -> API Key OCR), persis seperti
-//   sekarang — dengan cadangan variabel lingkungan DATALAB_API_KEY /
-//   GEMINI_API_KEY / GOOGLE_VISION_API_KEY untuk key milik server.
+//   API key dibaca dari tabel kredensial_ocr — diatur oleh pemilik
+//   aplikasi (panel pemilik), dengan cadangan variabel lingkungan
+//   DATALAB_API_KEY / GEMINI_API_KEY / GOOGLE_VISION_API_KEY untuk
+//   key milik server. Keluarga tidak lagi mengatur key sendiri dari
+//   Pengaturan (form kunci OCR keluarga dihapus).
 // - invalidateQueries -> tidak melakukan apa-apa: klien mandiri
 //   membatalkan querynya sendiri setiap mutasi berhasil.
 
@@ -660,7 +661,7 @@ export function buatInference(ambilKunciOcr: AmbilKunciOcr) {
           "[catetamu] OCR tidak dapat berjalan: belum ada API key OCR (Datalab/Gemini/Google Vision) di database maupun variabel lingkungan.",
         );
         throw new Error(
-          "Belum ada API key OCR yang diatur. Buka Pengaturan → API Key OCR dan simpan key Datalab/Chandra (utama) atau Gemini (cadangan) — pada paket gratis key diatur sendiri oleh pengguna, pada paket berbayar diaturkan pemilik server (PRD 5.8).",
+          "Belum ada API key OCR yang diatur oleh pemilik aplikasi. Hubungi pemilik aplikasi agar kunci OCR diatur, atau gunakan Tambah Manual.",
         );
       }
       const galat: string[] = [];

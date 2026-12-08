@@ -124,6 +124,7 @@ export function HalamanDepan({
                 ["fitur", "Fitur"],
                 ["harga", "Harga"],
                 ["bantuan", "Bantuan"],
+                ["faq", "FAQ"],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -392,6 +393,52 @@ export function HalamanDepan({
             </section>
           </div>
         </section>
+
+        {/* Pertanyaan yang sering ditanyakan — jawaban dari copy yang
+            sudah ada di halaman ini dan di dalam aplikasi. */}
+        <section id="faq" className="scroll-mt-24 py-8">
+          <h2 className="text-center text-2xl font-extrabold tracking-tight sm:text-3xl">
+            Pertanyaan yang Sering Ditanyakan
+          </h2>
+          <div className="mx-auto mt-6 flex max-w-3xl flex-col gap-3">
+            {[
+              [
+                "Apakah data keluargaku tercampur dengan keluarga lain?",
+                "Tidak. Data tiap keluarga tersimpan terpisah dan tidak tercampur dengan keluarga lain.",
+              ],
+              [
+                "Berapa halaman pindai yang gratis?",
+                `Pindai buku tamu gratis untuk ${batas.toLocaleString("id-ID")} halaman pertama. Lewat dari itu, pilih paket berbayar — pembayaran via transfer bank dan diverifikasi manual oleh pemilik aplikasi.`,
+              ],
+              [
+                "Apakah CATETAMU harus diinstal?",
+                "Tidak. CATETAMU cukup dibuka dari peramban HP — tanpa instal aplikasi. Bila mau, aplikasi juga bisa dipasang ke layar utama dari Pengaturan → Pasang aplikasi.",
+              ],
+              [
+                "Bagaimana tamu mengisi konfirmasi kehadiran (RSVP)?",
+                "Ketuk tautan undangan yang dibagikan pengundang — undangan langsung terbuka dan tamu dapat mengisi konfirmasi kehadiran tanpa perlu masuk dan tanpa akun CATETAMU.",
+              ],
+              [
+                "Bagaimana cara membayar paket berbayar?",
+                "Pembayaran dilakukan via transfer bank dan diverifikasi manual oleh pemilik aplikasi. Harga paket yang belum diatur diajukan dulu — pemilik menghubungimu dengan nominalnya sebelum kamu transfer.",
+              ],
+              [
+                "Apakah dataku hilang setelah paket berakhir?",
+                "Tidak. Setelah masa berlaku paket berakhir, seluruh datamu tetap tersimpan dan tidak terhapus — hanya scan baru yang kembali mengikuti batas gratis sampai paket diperpanjang atau dibeli lagi.",
+              ],
+            ].map(([tanya, jawab]) => (
+              <details
+                key={tanya}
+                className="rounded-2xl border border-garis bg-lembar p-4 shadow-sm"
+              >
+                <summary className="cursor-pointer font-bold">{tanya}</summary>
+                <p className="mt-2 text-sm leading-relaxed text-redup">
+                  {jawab}
+                </p>
+              </details>
+            ))}
+          </div>
+        </section>
       </main>
 
       <footer className="mt-6 border-t border-garis bg-zamrud-lembut/40">
@@ -401,6 +448,10 @@ export function HalamanDepan({
             buku tamu digital untuk acara keluarga.
           </span>
           <span>Data tiap keluarga terpisah · Ekspor Excel/PDF/CSV tersedia</span>
+          <span>
+            Butuh bantuan? Di dalam aplikasi, buka Pengaturan → Bantuan
+            &amp; Dukungan untuk menghubungi pemilik aplikasi.
+          </span>
         </div>
       </footer>
     </div>

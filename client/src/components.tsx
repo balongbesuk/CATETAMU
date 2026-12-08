@@ -3,7 +3,15 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { ApiResponse } from "./api";
 import type { api } from "./api";
 import { bukaModePemilik, formatRupiah, formatTanggal } from "./lib";
-import { gantiTema, temaSaatIni, type Tema } from "./lib";
+import {
+  ambilPromptInstal,
+  gantiTema,
+  habiskanPromptInstal,
+  langgananPromptInstal,
+  temaSaatIni,
+  type PromptInstal,
+  type Tema,
+} from "./lib";
 
 /** Logo CATETAMU: tanda daun hijau dalam kotak membulat + nama aplikasi. */
 export function LogoCatetamu({ ringkas = false }: { ringkas?: boolean }) {
@@ -155,11 +163,64 @@ export function RiwayatOrang({ orang }: { orang: RingkasanOrang }) {
   );
 }
 
-export function PesanGagal({ pesan }: { pesan: string }) {
+export function PesanGagal({
+  pesan,
+  onCobaLagi,
+}: {
+  pesan: string;
+  /** Bila diisi, tampil tombol "Muat ulang" yang memanggilnya. */
+  onCobaLagi?: () => void;
+}) {
   return (
-    <p role="alert" className="mt-2 text-sm font-medium text-bahaya">
-      {pesan}
-    </p>
+    <div>
+      <p role="alert" className="mt-2 text-sm font-medium text-bahaya">
+        {pesan}
+      </p>
+      {onCobaLagi && (
+        <button
+          type="button"
+          onClick={onCobaLagi}
+          className="mt-2 rounded-lg border border-garis px-3 py-2 text-sm font-semibold"
+        >
+          Muat ulang
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Tombol "Pasang aplikasi" (PWA): hanya tampil bila peramban memberi
+ * ajakan instal (`beforeinstallprompt`, ditangkap di lib.ts). Bila
+ * tidak didukung / sudah terpasang, komponen ini tidak merender apa pun. */
+export function TombolPasangAplikasi() {
+  const [promptInstal, setPromptInstal] = useState<PromptInstal | null>(() =>
+    ambilPromptInstal(),
+  );
+  useEffect(
+    () => langgananPromptInstal((p) => setPromptInstal(p)),
+    [],
+  );
+  if (!promptInstal) return null;
+  return (
+    <section aria-label="Pasang aplikasi" className="mt-6">
+      <h3 className="font-serif text-xl font-bold">Pasang Aplikasi</h3>
+      <p className="mt-1 text-sm text-redup">
+        Pasang CATETAMU ke layar utama supaya bisa dibuka seperti aplikasi.
+        Tetap bisa dipakai dari peramban bila tidak dipasang.
+      </p>
+      <button
+        type="button"
+        onClick={() => {
+          const p = promptInstal;
+          habiskanPromptInstal();
+          setPromptInstal(null);
+          void p.prompt();
+        }}
+        className="mt-2 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen"
+      >
+        Pasang aplikasi
+      </button>
+    </section>
   );
 }
 
@@ -231,8 +292,11 @@ export function FormulirKunciPemilik() {
       setGalat("Isi kunci pemilik terlebih dahulu.");
       return;
     }
-    const ok = await bukaModePemilik(kunci);
-    if (!ok) setGalat("Kunci pemilik tidak cocok.");
+    const hasil = await bukaModePemilik(kunci);
+    if (hasil === "terlalu-banyak")
+      setGalat("Terlalu banyak percobaan, coba lagi sebentar.");
+    else if (hasil === "jaringan") setGalat("Jaringan bermasalah, coba lagi");
+    else if (hasil !== "ok") setGalat("Kunci pemilik tidak cocok.");
   }
 
   return (

@@ -252,12 +252,21 @@ export function ScanFlow({
     onError: () => onTutup(),
   });
 
+  // Buang draf memakai pola dua langkah seperti hapus acara/catatan:
+  // klik pertama meminta konfirmasi, klik kedua baru membuang.
+  const [yakinBuang, setYakinBuang] = useState(false);
+  // Galat simpan draf: ditampilkan, bukan menutup panel diam-diam.
+  const [galatSimpanDraf, setGalatSimpanDraf] = useState("");
+
   const simpanDrafMutation = useMutation({
     mutationFn: api.updateScanDraft,
-    // Apa pun hasilnya, panel ditutup; bila penyimpanan gagal, draf tetap
-    // berisi bacaan terakhir yang tersimpan di server.
     onSuccess: () => onTutup(),
-    onError: () => onTutup(),
+    onError: (e) =>
+      setGalatSimpanDraf(
+        e instanceof Error
+          ? e.message
+          : "Draf gagal disimpan. Coba lagi.",
+      ),
   });
 
   const bacaUlangMutation = useMutation({
@@ -351,6 +360,7 @@ export function ScanFlow({
 
   function tutup() {
     if (scanId !== null && fase === "pratinjau") {
+      setGalatSimpanDraf("");
       simpanDrafMutation.mutate({ scanId, baris: barisUntukDraf() });
     } else {
       onTutup();
@@ -706,10 +716,16 @@ export function ScanFlow({
                 <button
                   type="button"
                   disabled={buangMutation.isPending}
-                  onClick={() => scanId !== null && buangMutation.mutate(scanId)}
+                  onClick={() => {
+                    if (scanId === null) return;
+                    if (yakinBuang) buangMutation.mutate(scanId);
+                    else setYakinBuang(true);
+                  }}
                   className="rounded-lg bg-bahaya px-4 py-2 font-semibold text-di-atas-bahaya disabled:opacity-50"
                 >
-                  Buang draf ini
+                  {yakinBuang
+                    ? "Yakin buang draf ini?"
+                    : "Buang draf ini"}
                 </button>
                 <button
                   type="button"
@@ -783,6 +799,14 @@ export function ScanFlow({
                 </p>
               </div>
             )}
+          {/* Baris yang otomatis tertaut ke orang lama: beri tahu pengguna
+              supaya ia sadar namanya sudah digabung ke data lama. */}
+          {baris.filter((b) => b.tautan !== null).length > 0 && (
+            <p role="status" className="mt-4 text-sm leading-relaxed">
+              {baris.filter((b) => b.tautan !== null).length} baris otomatis
+              ditautkan ke data lama.
+            </p>
+          )}
           <div className="mt-4 flex flex-col gap-4">
             {baris.map((b, idx) => (
               <div
@@ -996,12 +1020,19 @@ export function ScanFlow({
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  scanId !== null && buangMutation.mutate(scanId)
-                }
-                className="rounded-lg border border-garis px-4 py-3 text-base"
+                disabled={buangMutation.isPending}
+                onClick={() => {
+                  if (scanId === null) return;
+                  if (yakinBuang) buangMutation.mutate(scanId);
+                  else setYakinBuang(true);
+                }}
+                className={`rounded-lg border px-4 py-3 text-base disabled:opacity-50 ${
+                  yakinBuang
+                    ? "border-bahaya font-semibold text-bahaya"
+                    : "border-garis"
+                }`}
               >
-                Buang draf scan
+                {yakinBuang ? "Yakin buang draf scan?" : "Buang draf scan"}
               </button>
               <button
                 type="button"
@@ -1014,6 +1045,7 @@ export function ScanFlow({
                   : "Simpan draf & tutup"}
               </button>
             </div>
+            {galatSimpanDraf && <PesanGagal pesan={galatSimpanDraf} />}
             <p className="mt-2 text-sm text-redup">
               Total baris ini:{" "}
               {formatRupiah(

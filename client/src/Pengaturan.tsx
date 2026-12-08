@@ -4,7 +4,7 @@ import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
 import { SeksiBantuanPengguna } from "./Bantuan";
-import { PesanGagal } from "./components";
+import { PesanGagal, TombolPasangAplikasi } from "./components";
 import { ChipStatus, RincianPermintaan } from "./Verifikasi";
 import {
 fileKeJpegBase64,
@@ -115,7 +115,7 @@ function FormulirBeriPaket({
 
   return (
     <div className="mt-4 rounded-lg border border-garis bg-lembar p-3">
-      <h4 className="font-semibold">Beri / Perpanjang Paket Manual</h4>
+      <h4 className="font-serif font-semibold">Beri / Perpanjang Paket Manual</h4>
       <p className="mt-1 text-sm text-redup">
         Untuk paket gratis percobaan, pembayaran di luar aplikasi, atau
         perpanjangan khusus. Pilih keluarga sasaran; tindakan dan
@@ -414,7 +414,7 @@ function BagianApiKey({
   return (
     <div className="rounded-xl border border-garis bg-lembar p-4">
       <div className="flex items-baseline justify-between gap-3">
-        <h4 className="font-semibold">{item.label}</h4>
+        <h4 className="font-serif font-semibold">{item.label}</h4>
         <span className="text-sm text-redup">
           {item.tersimpan ? `Tersimpan · ${item.samaran}` : "Belum diisi"}
         </span>
@@ -910,6 +910,10 @@ export function HalamanPengaturan({
         )}
       </section>
 
+      {/* Pasang aplikasi (PWA): hanya tampil bila peramban menawarkan
+          pemasangan; bila tidak, tidak merender apa pun. */}
+      <TombolPasangAplikasi />
+
       <section aria-label="Paket saya" className="mt-6">
         <h3 className="font-serif text-xl font-bold">Paket Saya</h3>
         {data.langganan.length === 0 ? (
@@ -969,7 +973,7 @@ export function HalamanPengaturan({
               key={p.nama}
               className="flex flex-col rounded-xl border border-garis bg-lembar p-4"
             >
-              <p className="font-serif text-lg font-bold">{p.nama}</p>
+              <p className="text-lg font-bold">{p.nama}</p>
               <p className="text-sm text-redup">
                 {LABEL_JENIS_PAKET[p.jenis]}
                 {p.masaHari ? ` · berlaku ${p.masaHari} hari` : ""}

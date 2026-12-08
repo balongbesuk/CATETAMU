@@ -103,7 +103,9 @@ const DIR_PUBLIC =
   process.env.CATETAMU_PUBLIC_DIR ?? join(DIR_MANDIRI, "public");
 mkdirSync(DIR_FILES, { recursive: true });
 
-const { Actions } = (await import("./.build-src/server/src/actions.ts")) as {
+const { Actions, cariSesi, bukaKunciTersimpan } = (await import(
+  "./.build-src/server/src/actions.ts"
+)) as {
   Actions: Record<
     string,
     {
@@ -112,6 +114,11 @@ const { Actions } = (await import("./.build-src/server/src/actions.ts")) as {
       handler: (ctx: never, args: never) => Promise<unknown>;
     }
   >;
+  cariSesi: (
+    db: never,
+    token: string,
+  ) => Promise<{ penggunaId: number; berakhirPada: Date } | null>;
+  bukaKunciTersimpan: (db: never, nilai: string) => Promise<string | null>;
 };
 const schema = await import("./.build-src/server/src/schema.ts");
 
@@ -121,7 +128,22 @@ const db = drizzle(clientDb, { schema });
 
 async function ambilKunciOcr(): Promise<Map<string, string>> {
   const baris = await db.select().from(schema.kredensialOcr);
-  return new Map(baris.map((b) => [b.penyedia, b.kunci]));
+  const hasil = new Map<string, string>();
+  for (const b of baris) {
+    // Nilai lama polos dibaca apa adanya; nilai "enc:v1:..." didekripsi.
+    // Yang tidak bisa dibuka dilewati (pemilik dapat menyimpan ulang).
+    const jelas = await bukaKunciTersimpan(db as never, b.kunci).catch(
+      () => null,
+    );
+    if (jelas === null) {
+      console.error(
+        `[catetamu] Kunci OCR ${b.penyedia} tersimpan terenkripsi tetapi tidak bisa dibuka — simpan ulang di Panel Pemilik.`,
+      );
+      continue;
+    }
+    hasil.set(b.penyedia, jelas);
+  }
+  return hasil;
 }
 
 const ctx = buatCtx({ db, dirFiles: DIR_FILES, ambilKunciOcr });
@@ -197,12 +219,10 @@ function adalahPemilik(req: IncomingMessage): boolean {
 async function sesiValid(token: unknown): Promise<boolean> {
   if (typeof token !== "string" || token.length === 0) return false;
   try {
-    const baris = await db
-      .select()
-      .from(schema.sesiPengguna)
-      .where(eq(schema.sesiPengguna.token, token));
-    const sesi = baris[0];
-    return sesi !== undefined && sesi.berakhirPada.getTime() > Date.now();
+    // cariSesi: cocokkan hash dulu, lalu token polos lama (sekalian
+    // di-upgrade ke hash) — nilai hash dari DB tidak bisa dipakai login.
+    const sesi = await cariSesi(db as never, token);
+    return sesi !== null && sesi.berakhirPada.getTime() > Date.now();
   } catch {
     return false;
   }
@@ -214,11 +234,7 @@ async function keluargaDariToken(token: unknown): Promise<Set<number>> {
   const hasil = new Set<number>();
   if (typeof token !== "string" || token.length === 0) return hasil;
   try {
-    const baris = await db
-      .select()
-      .from(schema.sesiPengguna)
-      .where(eq(schema.sesiPengguna.token, token));
-    const sesi = baris[0];
+    const sesi = await cariSesi(db as never, token);
     if (!sesi || sesi.berakhirPada.getTime() <= Date.now()) return hasil;
     const pengguna = await db
       .select()
@@ -256,9 +272,9 @@ const BATAS_LAJU: Record<string, { maks: number; jendelaMs: number }> = {
   scanPhoto: { maks: 30, jendelaMs: 60 * 60_000 },
   reextractDraft: { maks: 30, jendelaMs: 60 * 60_000 },
   submitRsvp: { maks: 30, jendelaMs: 60 * 60_000 },
-  getPublicInvitation: { maks: 30, jendelaMs: 60 * 60_000 },
+  getPublicInvitation: { maks: 60, jendelaMs: 60 * 60_000 },
   pemilik: { maks: 5, jendelaMs: 60_000 },
-  "ringkasan-dashboard": { maks: 30, jendelaMs: 60 * 60_000 },
+  "ringkasan-dashboard": { maks: 60, jendelaMs: 60 * 60_000 },
 };
 const hitunganLaju = new Map<string, number[]>();
 
@@ -275,16 +291,45 @@ function kenaBatasLaju(kunci: string, aksi: string): boolean {
     return true;
   }
   lama.push(sekarang);
-  if (hitunganLaju.size > 10_000) hitunganLaju.clear();
+  if (hitunganLaju.size > 10_000) {
+    // Jangan clear() seluruh map — itu me-reset SEMUA batas laju
+    // serentak tepat saat dibutuhkan. Buang hanya entri yang
+    // jendelanya sudah kedaluwarsa; entri yang masih berlaku
+    // dipertahankan, dan map boleh tumbuh sedikit di atas batas.
+    for (const [k, v] of hitunganLaju) {
+      const aksiK = k.slice(k.lastIndexOf(":") + 1);
+      const batasK = BATAS_LAJU[aksiK];
+      if (
+        batasK &&
+        v.every((t) => sekarang - t >= batasK.jendelaMs)
+      ) {
+        hitunganLaju.delete(k);
+      }
+    }
+  }
   hitunganLaju.set(kunciPenuh, lama);
   return false;
 }
 
 // ---------- Utilitas HTTP ----------
 
+// Header keamanan untuk SEMUA respons server ini. CSP-nya dibuat
+// untuk SPA ini: skrip/gaya/font hanya same-origin (bundle hasil
+// build), gambar boleh data:/blob: (pratinjau foto), koneksi hanya
+// same-origin (/actions). style-src mengizinkan 'unsafe-inline'
+// karena sebagian gaya ditulis inline oleh komponen — skrip inline
+// tetap dilarang (script-src tanpa 'unsafe-inline').
+const HEADER_KEAMANAN: Record<string, string> = {
+  "content-security-policy":
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+};
+
 function kirimJson(res: ServerResponse, status: number, isi: unknown) {
   const body = JSON.stringify(isi);
   res.writeHead(status, {
+    ...HEADER_KEAMANAN,
     "content-type": "application/json; charset=utf-8",
     "content-length": Buffer.byteLength(body),
     // Jawaban JSON berisi status sesi/pemilik — tidak boleh di-cache
@@ -334,6 +379,7 @@ function layaniBerkasStatis(
 ) {
   const isi = readFileSync(jalur);
   res.writeHead(200, {
+    ...HEADER_KEAMANAN,
     "content-type": contentType,
     "content-length": isi.length,
     "cache-control": cache,
@@ -605,19 +651,20 @@ const server = createServer(async (req, res) => {
         const aman =
           req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
         res.writeHead(302, {
+          ...HEADER_KEAMANAN,
           "set-cookie": `${NAMA_COOKIE_PEMILIK}=${hashPemilik(KUNCI_PEMILIK)}; Path=/; Max-Age=${30 * 24 * 3600}; HttpOnly; SameSite=Lax${aman}`,
           location: "/",
         });
         res.end();
       } else {
-        res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
+        res.writeHead(403, { ...HEADER_KEAMANAN, "content-type": "text/plain; charset=utf-8" });
         res.end("Kunci pemilik tidak cocok.");
       }
       return;
     }
 
     if (req.method === "GET" && path === "/pemilik") {
-      res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
+      res.writeHead(403, { ...HEADER_KEAMANAN, "content-type": "text/plain; charset=utf-8" });
       res.end(
         "Buka Panel Pemilik lewat formulir kunci pemilik di halaman Masuk.",
       );
@@ -626,6 +673,7 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "GET" && path === "/pemilik/keluar") {
       res.writeHead(302, {
+        ...HEADER_KEAMANAN,
         "set-cookie": `${NAMA_COOKIE_PEMILIK}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`,
         location: "/",
       });
@@ -671,13 +719,12 @@ const server = createServer(async (req, res) => {
         .split("/")
         .filter((b) => b.length > 0 && b !== "." && b !== "..");
       const jalur = join(DIR_FILES, ...bagian);
-      if (bagian.length === 0 || !existsSync(jalur) || !statSync(jalur).isFile()) {
-        kirimJson(res, 404, { error: "Berkas tidak ditemukan." });
-        return;
-      }
       // Foto sampul undangan digital memang harus publik (tamu tanpa
       // login). Foto buku tamu (scan/) dan bukti transfer (bukti/)
       // hanya boleh dibuka pemilik aplikasi atau keluarga pemilik berkas.
+      // Otorisasi diperiksa SEBELUM keberadaan berkas, dan keduanya
+      // mengembalikan 404 yang sama — supaya dari luar tidak bisa
+      // dibedakan "berkas tidak ada" dari "berkas ada tapi ditolak".
       if (!kunciBerkas.startsWith("undangan-digital/")) {
         const pemilik = KUNCI_PEMILIK ? adalahPemilik(req) : true;
         let boleh = pemilik;
@@ -709,9 +756,13 @@ const server = createServer(async (req, res) => {
           }
         }
         if (!boleh) {
-          kirimJson(res, 401, { error: "Silakan masuk terlebih dahulu." });
+          kirimJson(res, 404, { error: "Berkas tidak ditemukan." });
           return;
         }
+      }
+      if (bagian.length === 0 || !existsSync(jalur) || !statSync(jalur).isFile()) {
+        kirimJson(res, 404, { error: "Berkas tidak ditemukan." });
+        return;
       }
       let tipe = "application/octet-stream";
       try {
@@ -724,6 +775,7 @@ const server = createServer(async (req, res) => {
       }
       const isi = readFileSync(jalur);
       res.writeHead(200, {
+        ...HEADER_KEAMANAN,
         "content-type": tipe,
         "content-length": isi.length,
         "cache-control": "private, max-age=86400",
@@ -762,7 +814,7 @@ const server = createServer(async (req, res) => {
         layaniBerkasStatis(res, indexHtml, "text/html; charset=utf-8", "no-cache");
         return;
       }
-      res.writeHead(503, { "content-type": "text/plain; charset=utf-8" });
+      res.writeHead(503, { ...HEADER_KEAMANAN, "content-type": "text/plain; charset=utf-8" });
       res.end(
         "Aplikasi web belum dibangun. Jalankan `bun run build` di folder standalone/ terlebih dahulu.",
       );

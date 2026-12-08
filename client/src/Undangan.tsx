@@ -1130,6 +1130,17 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
     }
   }, [undanganAda, tersinkron]);
 
+  // Undangan baru belum punya template: pilih template gratis pertama
+  // begitu daftar termuat, supaya pengguna tidak wajib memilih dulu.
+  useEffect(() => {
+    if (!undanganAda && templateId === "" && templatesQ.data) {
+      const gratis = templatesQ.data.template.find(
+        (t) => t.tingkat === "gratis",
+      );
+      if (gratis) setTemplateId(gratis.id);
+    }
+  }, [undanganAda, templateId, templatesQ.data]);
+
   function segarkan() {
     void queryClient.invalidateQueries({
       queryKey: ["undanganDigital", acaraId],
@@ -1495,7 +1506,7 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
         <>
           {/* Tautan umum */}
           <div className="mt-5 border-t border-garis pt-4">
-            <h4 className="font-semibold">Tautan Undangan Umum</h4>
+            <h4 className="font-serif font-semibold">Tautan Undangan Umum</h4>
             <p className="mt-1 text-sm text-redup leading-relaxed">
               Tautan ini membuka undangan untuk siapa pun yang menerimanya
               (tamu mengisi namanya sendiri saat RSVP). Untuk tamu yang
@@ -1563,7 +1574,7 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
 
           {/* Pratinjau */}
           <div className="mt-5">
-            <h4 className="mb-2 font-semibold">
+            <h4 className="mb-2 font-serif font-semibold">
               Pratinjau tampilan untuk tamu
             </h4>
             <KartuUndangan
@@ -1594,7 +1605,7 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
 
           {/* Ringkasan RSVP */}
           <div className="mt-5 border-t border-garis pt-4">
-            <h4 className="font-semibold">Ringkasan RSVP</h4>
+            <h4 className="font-serif font-semibold">Ringkasan RSVP</h4>
             <div className="mt-2 flex flex-wrap gap-2 text-sm">
               <span className="rounded-lg border border-garis px-3 py-1.5">
                 Total tamu: <strong>{r.total}</strong>
@@ -1616,7 +1627,7 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
 
           {/* Daftar tamu undangan */}
           <div className="mt-5 border-t border-garis pt-4">
-            <h4 className="font-semibold">
+            <h4 className="font-serif font-semibold">
               Daftar Tamu Undangan ({d.tamu.length}
               {!d.premiumAktif &&
                 ` dari maks. ${d.batasTamuGratis.toLocaleString("id-ID")} pada opsi gratis`}
