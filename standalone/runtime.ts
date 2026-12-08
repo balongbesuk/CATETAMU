@@ -518,15 +518,76 @@ async function ocrDatalab(
   );
 }
 
-/** Cadangan PRD: Gemini AI Studio (model vision Gemini). */
-async function ocrGemini(
+/** Cadangan PRD: Gemini AI Studio (model vision Gemini).
+ *
+ * Nama model Gemini terus diganti Google (mis. gemini-2.0-flash
+ * dimatikan 2026-06-01 -> HTTP 404), jadi model TIDAK di-hardcode:
+ * tiap scan minta daftar model dari ListModels, pilih yang mendukung
+ * generateContent (utamakan flash ringan + terbaru), dan bila satu
+ * nama 404 coba nama berikutnya; bila ListModels gagal, pakai daftar
+ * cadangan pendek yang masih berlaku (diperiksa 2026-12-09). */
+const MODEL_GEMINI_CADANGAN = [
+  "gemini-3.8-flash",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-4-hydrogen",
+];
+
+function skorModelGemini(id: string): number {
+  const kecil = id.toLowerCase();
+  if (/tts|embedding|image|audio|live|computer-use|veo/.test(kecil)) return -1;
+  const cocok = kecil.match(/gemini-(\d+)(?:\.(\d+))?/);
+  const versi = cocok ? Number(cocok[1]) * 10 + Number(cocok[2] ?? 0) : 0;
+  if (kecil.includes("flash-lite")) return 30 + versi;
+  if (kecil.includes("flash")) return 20 + versi;
+  if (kecil.includes("pro")) return 10 + versi;
+  return versi;
+}
+
+/** Daftar model Gemini yang mendukung generateContent, terurut
+ * (flash ringan + terbaru dulu). Gagal/kosong -> null; pemanggil
+ * memakai daftar cadangan statis. */
+async function daftarModelGemini(
   kunci: string,
+  dasar: string,
+  timeoutMs: number,
+): Promise<string[] | null> {
+  try {
+    const respons = await fetchDenganTimeout(
+      `${dasar}/v1beta/models?pageSize=100`,
+      { headers: { "x-goog-api-key": kunci } },
+      Math.min(timeoutMs, 15_000),
+    );
+    if (!respons.ok) return null;
+    const json = (await respons.json().catch(() => null)) as {
+      models?: { name?: string; supportedGenerationMethods?: string[] }[];
+    } | null;
+    const daftar = (json?.models ?? [])
+      .filter(
+        (m) =>
+          typeof m.name === "string" &&
+          (m.supportedGenerationMethods ?? []).includes("generateContent"),
+      )
+      .map((m) => String(m.name).replace(/^models\//, ""))
+      .filter((id, i, semua) => id.length > 0 && semua.indexOf(id) === i)
+      .sort((a, b) => skorModelGemini(b) - skorModelGemini(a))
+      .filter((id) => skorModelGemini(id) >= 0);
+    return daftar.length > 0 ? daftar : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Satu percobaan generateContent Gemini dengan satu nama model. */
+async function panggilGemini(
+  model: string,
+  kunci: string,
+  dasar: string,
   prompt: string,
   gambar: { dataBase64: string; mimeType: string },
   timeoutMs: number,
 ): Promise<BarisMentah[]> {
-  const model = process.env.CATETAMU_MODEL_GEMINI ?? "gemini-2.0-flash";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  const url = `${dasar}/v1beta/models/${model}:generateContent`;
   const respons = await fetchDenganTimeout(
     url,
     {
@@ -577,6 +638,63 @@ async function ocrGemini(
     throw new Error("Hasil Gemini tidak berisi baris tamu yang terbaca.");
   }
   return baris;
+}
+
+async function ocrGemini(
+  kunci: string,
+  prompt: string,
+  gambar: { dataBase64: string; mimeType: string },
+  timeoutMs: number,
+): Promise<BarisMentah[]> {
+  // Pola yang sama seperti Datalab (DATALAB_API_URL): base URL bisa
+  // ditimpa env, berguna untuk tes lokal lewat mock maupun bila
+  // Google memindah endpoint.
+  const dasar =
+    process.env.GEMINI_API_URL ?? "https://generativelanguage.googleapis.com";
+  // Model dari env (bila diset pemilik) dicoba dulu, lalu hasil
+  // ListModels, lalu daftar cadangan — semua yang 404 dilewati.
+  const dariEnv = (process.env.CATETAMU_MODEL_GEMINI ?? "").trim();
+  const dariDaftar = (await daftarModelGemini(kunci, dasar, timeoutMs)) ?? [];
+  if (dariDaftar.length === 0) {
+    console.error(
+      "[catetamu] OCR Gemini: daftar model tidak dapat dimuat, pakai daftar cadangan.",
+    );
+  }
+  const kandidat = [
+    ...(dariEnv ? [dariEnv] : []),
+    ...dariDaftar,
+    ...MODEL_GEMINI_CADANGAN,
+  ].filter((m, i, semua) => semua.indexOf(m) === i);
+  let galat404: Error | null = null;
+  for (const model of kandidat) {
+    try {
+      const baris = await panggilGemini(
+        model,
+        kunci,
+        dasar,
+        prompt,
+        gambar,
+        timeoutMs,
+      );
+      if (model !== kandidat[0]) {
+        console.log(`[catetamu] OCR Gemini: model ${model} dipakai.`);
+      }
+      return baris;
+    } catch (e) {
+      const pesan = e instanceof Error ? e.message : String(e);
+      if (/HTTP 404/.test(pesan)) {
+        galat404 = e instanceof Error ? e : new Error(pesan);
+        console.error(
+          `[catetamu] OCR Gemini: model ${model} tidak ditemukan (404), coba model berikutnya.`,
+        );
+        continue;
+      }
+      throw e;
+    }
+  }
+  throw (
+    galat404 ?? new Error("Hasil Gemini tidak berisi baris tamu yang terbaca.")
+  );
 }
 
 /**
