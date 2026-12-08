@@ -36,6 +36,7 @@ import {
   EVENT_SESI_BERAKHIR,
   hapusSudahMasuk,
   simpanKeluargaAktif,
+  simpanSudahMasuk,
   simpanTokenSesi,
 } from "./api";
 import { DetailAcara, FormulirAcara, KartuAcara } from "./Acara";
@@ -743,7 +744,14 @@ export function App() {
         api.getMyAccount({}),
       ]);
       if (pemilik) return "pemilik" as const;
-      if (akun.masuk) return "keluarga" as const;
+      if (akun.masuk) {
+        // Sesi terverifikasi server: pulihkan penanda "pernah masuk"
+        // bila sempat terhapus (mis. gerbang basi yang membaca sesi
+        // sebagai belum masuk saat login) — tanpanya landing kehilangan
+        // tombol Buka Dashboard padahal token masih berlaku.
+        simpanSudahMasuk();
+        return "keluarga" as const;
+      }
       if (publik) {
         // Penanda "pernah masuk" yang yatim dibersihkan di sini.
         // Di server publik, penanda localStorage saja tidak memberi
@@ -815,7 +823,7 @@ export function App() {
       gerbang &&
       gerbang !== "tanpa-sesi" &&
       tampilan === "depan" &&
-      (ambilSudahMasuk() || gerbang === "pemilik") &&
+      (ambilSudahMasuk() || modePemilik || gerbang === "keluarga") &&
       !arahkanAwalSudah.current
     ) {
       arahkanAwalSudah.current = true;
@@ -1053,7 +1061,7 @@ export function App() {
   if (tampilan === "depan") {
     return (
       <HalamanDepan
-        sudahMasuk={ambilSudahMasuk() || gerbang === "pemilik"}
+        sudahMasuk={ambilSudahMasuk() || modePemilik || gerbang === "keluarga"}
         onMasuk={() => {
           setModeMasuk("masuk");
           setTampilan("masuk");
