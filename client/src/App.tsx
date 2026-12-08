@@ -6,6 +6,7 @@ import {
   BarChart3,
   CalendarDays,
   Clock,
+  Ellipsis,
   FileText,
   House,
   Inbox,
@@ -91,6 +92,11 @@ const MENU_PEMILIK: {
 // Menu bawah ponsel (mode pemilik): 6 yang paling sering dipakai.
 const MENU_PONSEL_PEMILIK = MENU_PEMILIK.filter((m) =>
   ["dashboard", "permohonan", "pelanggan", "paket", "laporan", "pengaturan"].includes(m.id),
+);
+// 4 menu pemilik yang tidak muat di nav bawah ponsel — dijangkau lewat
+// tombol "Lainnya" (sheet), bukan dihilangkan.
+const MENU_PONSEL_PEMILIK_LAINNYA = MENU_PEMILIK.filter((m) =>
+  ["kunci", "template", "pengumuman", "bantuan"].includes(m.id),
 );
 type Tampilan = "depan" | "masuk" | "aplikasi";
 
@@ -661,6 +667,10 @@ export function App() {
   const [kataCari, setKataCari] = useState("");
   const [tampilFormAcara, setTampilFormAcara] = useState(false);
   const [tampilAksiTambah, setTampilAksiTambah] = useState(false);
+  // Sheet "Lainnya" di nav bawah ponsel (mode pemilik): 4 menu pemilik
+  // yang tidak muat di nav bawah — Kunci API, Template, Pengumuman,
+  // Bantuan / Dukungan.
+  const [tampilMenuLainnya, setTampilMenuLainnya] = useState(false);
   // Popup "Belum ada acara": tampil saat Pindai Foto / Tambah Manual
   // ditekan padahal belum ada acara. Tombol-tombol itu sengaja TIDAK
   // di-disable untuk pengguna baru — tombol yang diam-diam tidak bisa
@@ -955,6 +965,11 @@ export function App() {
   // Item menu yang sedang aktif (untuk aria-current dan sorotan).
   function menuPemilikAktif(id: ItemMenuPemilik): boolean {
     return tab === "pemilik" && bagianPemilik === id;
+  }
+
+  // "Lainnya" disorot bila salah satu menu di dalam sheet-nya yang aktif.
+  function menuLainnyaAktif(): boolean {
+    return MENU_PONSEL_PEMILIK_LAINNYA.some((m) => menuPemilikAktif(m.id));
   }
 
   // Tombol "Pilih paket ini" di landing: pengguna yang sudah masuk
@@ -1302,9 +1317,7 @@ export function App() {
         aria-label="Menu utama ponsel"
         className="fixed inset-x-0 bottom-0 z-20 border-t border-garis bg-paper/97 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        <div
-          className={`mx-auto grid max-w-3xl ${modePemilik ? "grid-cols-6" : "grid-cols-7"}`}
-        >
+        <div className="mx-auto grid max-w-3xl grid-cols-7">
           {modePemilik
             ? MENU_PONSEL_PEMILIK.map((m) => (
                 <button
@@ -1342,6 +1355,29 @@ export function App() {
                   {m.labelPonsel}
                 </button>
               ))}
+          {modePemilik && (
+            <button
+              type="button"
+              aria-label="Menu lainnya"
+              aria-expanded={tampilMenuLainnya}
+              aria-current={
+                menuLainnyaAktif() && !detail ? "page" : undefined
+              }
+              onClick={() => setTampilMenuLainnya((v) => !v)}
+              className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[11px] leading-tight font-semibold whitespace-nowrap ${
+                menuLainnyaAktif() && !detail
+                  ? "bg-zamrud-gelap text-di-atas-aksen"
+                  : "text-tinta"
+              }`}
+            >
+              {tampilMenuLainnya ? (
+                <X className="h-5 w-5" />
+              ) : (
+                <Ellipsis className="h-5 w-5" />
+              )}
+              Lainnya
+            </button>
+          )}
           {!modePemilik && (
             <div className="relative flex items-start justify-center">
               <button
@@ -1419,6 +1455,54 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setTampilAksiTambah(false)}
+                className="min-h-11 rounded-xl px-3 py-2.5 font-semibold text-redup"
+              >
+                Batal
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modePemilik && tampilMenuLainnya && (
+        <div
+          className="fixed inset-0 z-30 lg:hidden"
+          role="dialog"
+          aria-label="Menu lainnya"
+        >
+          <button
+            type="button"
+            aria-label="Tutup"
+            onClick={() => setTampilMenuLainnya(false)}
+            className="absolute inset-0 bg-black/40"
+          />
+          <div className="absolute inset-x-0 bottom-0 mx-auto max-w-3xl rounded-t-3xl border-t border-garis bg-lembar p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <p className="font-serif text-lg font-bold">Menu lainnya</p>
+            <div className="mt-4 flex flex-col gap-2">
+              {MENU_PONSEL_PEMILIK_LAINNYA.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-current={
+                    menuPemilikAktif(m.id) && !detail ? "page" : undefined
+                  }
+                  onClick={() => {
+                    pilihBagianPemilik(m.id);
+                    setTampilMenuLainnya(false);
+                  }}
+                  className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-3 text-left font-semibold ${
+                    menuPemilikAktif(m.id) && !detail
+                      ? "bg-zamrud-lembut font-bold text-zamrud-gelap"
+                      : "bg-paper"
+                  }`}
+                >
+                  {m.ikon}
+                  {m.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setTampilMenuLainnya(false)}
                 className="min-h-11 rounded-xl px-3 py-2.5 font-semibold text-redup"
               >
                 Batal

@@ -479,18 +479,23 @@ export function ScanFlow({
         <h3 className="font-serif text-xl font-bold">
           {membukaDraf ? "Lanjutkan Draf Scan" : "Pindai Foto Buku Tamu"}
         </h3>
-        <button
-          type="button"
-          onClick={tutup}
-          disabled={simpanDrafMutation.isPending}
-          className="rounded-lg border border-garis px-4 py-2.5 text-sm disabled:opacity-50"
-        >
-          {fase === "pratinjau"
-            ? simpanDrafMutation.isPending
-              ? "Menyimpan draf…"
-              : "Simpan draf & tutup"
-            : "Tutup"}
-        </button>
+        {/* Saat pratinjau, tombol tutup pindah ke baris aksi sticky di
+            bawah (selalu terlihat tanpa menggulung) — di sini
+            disembunyikan supaya tidak ganda. */}
+        {fase !== "pratinjau" && (
+          <button
+            type="button"
+            onClick={tutup}
+            disabled={simpanDrafMutation.isPending}
+            className="rounded-lg border border-garis px-4 py-2.5 text-sm disabled:opacity-50"
+          >
+            {fase === "pratinjau"
+              ? simpanDrafMutation.isPending
+                ? "Menyimpan draf…"
+                : "Simpan draf & tutup"
+              : "Tutup"}
+          </button>
+        )}
       </div>
 
       {membukaDraf && drafQuery.error && (
@@ -941,35 +946,53 @@ export function ScanFlow({
           )}
 
           {galatSimpan && <PesanGagal pesan={galatSimpan} />}
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={simpan}
-              disabled={
-                konfirmasiMutation.isPending || cekDuplikatMutation.isPending
-              }
-              className="flex-1 rounded-lg bg-zamrud-gelap px-4 py-3 text-base font-semibold text-di-atas-aksen disabled:opacity-50"
-            >
-              {konfirmasiMutation.isPending
-                ? "Menyimpan…"
-                : cekDuplikatMutation.isPending
-                  ? "Memeriksa data yang sudah ada…"
-                  : `Konfirmasi & Simpan ${baris.length} Baris`}
-            </button>
-            <button
-              type="button"
-              onClick={() => scanId !== null && buangMutation.mutate(scanId)}
-              className="rounded-lg border border-garis px-4 py-3 text-base"
-            >
-              Buang draf scan
-            </button>
+          {/* Baris aksi menempel di bawah pratinjau (sticky): tombol
+              simpan selalu terlihat tanpa menggulung seluruh daftar.
+              Menempel di dalam isi popup yang di-scroll, jadi baris
+              terakhir tetap bisa digulung sampai terlihat. */}
+          <div className="sticky bottom-0 -mx-4 mt-4 border-t border-garis bg-lembar px-4 pt-3 pb-4 shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={simpan}
+                disabled={
+                  konfirmasiMutation.isPending || cekDuplikatMutation.isPending
+                }
+                className="flex-1 rounded-lg bg-zamrud-gelap px-4 py-3 text-base font-semibold text-di-atas-aksen disabled:opacity-50"
+              >
+                {konfirmasiMutation.isPending
+                  ? "Menyimpan…"
+                  : cekDuplikatMutation.isPending
+                    ? "Memeriksa data yang sudah ada…"
+                    : `Konfirmasi & Simpan ${baris.length} Baris`}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  scanId !== null && buangMutation.mutate(scanId)
+                }
+                className="rounded-lg border border-garis px-4 py-3 text-base"
+              >
+                Buang draf scan
+              </button>
+              <button
+                type="button"
+                onClick={tutup}
+                disabled={simpanDrafMutation.isPending}
+                className="rounded-lg border border-garis px-4 py-3 text-base disabled:opacity-50"
+              >
+                {simpanDrafMutation.isPending
+                  ? "Menyimpan draf…"
+                  : "Simpan draf & tutup"}
+              </button>
+            </div>
+            <p className="mt-2 text-sm text-redup">
+              Total baris ini:{" "}
+              {formatRupiah(
+                baris.reduce((a, b) => a + (parseNominal(b.nominalTeks) ?? 0), 0),
+              )}
+            </p>
           </div>
-          <p className="mt-2 text-sm text-redup">
-            Total baris ini:{" "}
-            {formatRupiah(
-              baris.reduce((a, b) => a + (parseNominal(b.nominalTeks) ?? 0), 0),
-            )}
-          </p>
         </div>
       )}
     </section>
