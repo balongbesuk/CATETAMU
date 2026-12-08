@@ -4592,6 +4592,8 @@ export const Actions = {
           scanTerpakai: z.number(),
           sisaScanGratis: z.number(),
           jumlahAcara: z.number(),
+          jumlahTamu: z.number(),
+          jumlahScan: z.number(),
         }),
       ),
       log: z.array(
@@ -4607,13 +4609,14 @@ export const Actions = {
     async handler(ctx) {
       wajibPemilik(ctx);
       const db = ctx.db<typeof schema>();
-      const [keluargaRows, penggunaRows, langgananRows, scanRows, acaraRows, batas, logRows] =
+      const [keluargaRows, penggunaRows, langgananRows, scanRows, acaraRows, catatanRows, batas, logRows] =
         await Promise.all([
           db.select().from(schema.keluarga).orderBy(asc(schema.keluarga.id)),
           db.select().from(schema.pengguna),
           db.select().from(schema.langgananAktif),
           db.select().from(schema.hasilScan),
           db.select().from(schema.acara),
+          db.select().from(schema.catatanTamu),
           batasScanGratis(db),
           db
             .select()
@@ -4653,6 +4656,8 @@ export const Actions = {
             scanTerpakai: terpakai,
             sisaScanGratis: Math.max(0, batas - terpakai),
             jumlahAcara: acaraRows.filter((a) => a.keluargaId === k.id).length,
+            jumlahTamu: catatanRows.filter((c) => c.keluargaId === k.id).length,
+            jumlahScan: terpakai,
           };
         }),
         log: logRows.slice(0, 30).map((l) => ({
@@ -4748,6 +4753,139 @@ export const Actions = {
       );
       ctx.invalidateQueries();
       return { ok: true, sesiDicabut: dicabut };
+    },
+  }),
+
+  hapusKeluarga: defineAction({
+    description:
+      "Pemilik aplikasi menghapus satu keluarga beserta seluruh datanya secara permanen (PRD 5.16.2): acara, tamu, scan/draf, undangan digital + RSVP, undangan anggota, langganan/permintaan, tiket bantuan, dan berkasnya; sesi login keluarga dicabut. Keluarga bawaan (id 1) tidak dapat dihapus dan keluarga berpaket aktif harus dibatalkan dulu.",
+    request: z.object({
+      keluargaId: z.number().int().positive(),
+      alasan: z.string().trim().min(1).max(300),
+    }),
+    response: z.object({
+      ok: z.boolean(),
+      acaraDihapus: z.number(),
+      tamuDihapus: z.number(),
+      scanDihapus: z.number(),
+    }),
+    async handler(ctx, args) {
+      wajibPemilik(ctx);
+      const db = ctx.db<typeof schema>();
+      const rows = await db
+        .select()
+        .from(schema.keluarga)
+        .where(eq(schema.keluarga.id, args.keluargaId));
+      const kel = rows[0];
+      if (!kel) throw new Error("Keluarga tidak ditemukan.");
+      if (kel.id === KELUARGA) {
+        throw new Error("Keluarga bawaan (Keluarga Utama) tidak dapat dihapus.");
+      }
+      const paketAktif = await db
+        .select()
+        .from(schema.langgananAktif)
+        .where(eq(schema.langgananAktif.keluargaId, kel.id));
+      if (paketAktif.some((l) => l.aktifSampai.getTime() > Date.now())) {
+        throw new Error(
+          "Keluarga ini masih punya paket aktif. Batalkan paketnya dulu sebelum menghapus keluarga.",
+        );
+      }
+      // Kumpulkan dulu yang perlu dihitung / dihapus berkasnya.
+      const [akun, acaraKeluarga, catatanKeluarga, scanKeluarga, tiketKeluarga, permintaanKeluarga, undanganKeluarga] =
+        await Promise.all([
+          db.select().from(schema.pengguna).where(eq(schema.pengguna.keluargaId, kel.id)),
+          db.select().from(schema.acara).where(eq(schema.acara.keluargaId, kel.id)),
+          db.select().from(schema.catatanTamu).where(eq(schema.catatanTamu.keluargaId, kel.id)),
+          db.select().from(schema.hasilScan).where(eq(schema.hasilScan.keluargaId, kel.id)),
+          db.select().from(schema.tiketBantuan).where(eq(schema.tiketBantuan.keluargaId, kel.id)),
+          db.select().from(schema.permintaanPembelian).where(eq(schema.permintaanPembelian.keluargaId, kel.id)),
+          db.select().from(schema.undanganDigital).where(eq(schema.undanganDigital.keluargaId, kel.id)),
+        ]);
+      const kunciBerkas = [
+        ...scanKeluarga.map((s) => s.fotoBlobKey),
+        ...permintaanKeluarga.map((p) => p.buktiBlobKey),
+        ...undanganKeluarga.map((u) => u.fotoBlobKey),
+      ].filter((k): k is string => !!k);
+      // Cabut sesi login keluarga supaya akunnya tidak bisa masuk lagi.
+      for (const p of akun) {
+        await db
+          .delete(schema.sesiPengguna)
+          .where(eq(schema.sesiPengguna.penggunaId, p.id));
+        await db
+          .delete(schema.pengumumanDitutup)
+          .where(eq(schema.pengumumanDitutup.penggunaKunci, String(p.id)));
+      }
+      // Hapus anak-anak dulu (urutan aman terhadap referensi), baru induknya.
+      for (const t of tiketKeluarga) {
+        await db
+          .delete(schema.balasanTiket)
+          .where(eq(schema.balasanTiket.tiketId, t.id));
+      }
+      await db
+        .delete(schema.tiketBantuan)
+        .where(eq(schema.tiketBantuan.keluargaId, kel.id));
+      await db
+        .delete(schema.pengembalianDana)
+        .where(eq(schema.pengembalianDana.keluargaId, kel.id));
+      await db
+        .delete(schema.langgananAktif)
+        .where(eq(schema.langgananAktif.keluargaId, kel.id));
+      await db
+        .delete(schema.permintaanPembelian)
+        .where(eq(schema.permintaanPembelian.keluargaId, kel.id));
+      await db
+        .delete(schema.tamuUndangan)
+        .where(eq(schema.tamuUndangan.keluargaId, kel.id));
+      await db
+        .delete(schema.undanganDigital)
+        .where(eq(schema.undanganDigital.keluargaId, kel.id));
+      await db
+        .delete(schema.anggotaAcara)
+        .where(eq(schema.anggotaAcara.keluargaId, kel.id));
+      await db
+        .delete(schema.undanganAcara)
+        .where(eq(schema.undanganAcara.keluargaId, kel.id));
+      await db
+        .delete(schema.barisDrafScan)
+        .where(eq(schema.barisDrafScan.keluargaId, kel.id));
+      await db
+        .delete(schema.hasilScan)
+        .where(eq(schema.hasilScan.keluargaId, kel.id));
+      await db
+        .delete(schema.catatanTamu)
+        .where(eq(schema.catatanTamu.keluargaId, kel.id));
+      await db
+        .delete(schema.orang)
+        .where(eq(schema.orang.keluargaId, kel.id));
+      await db
+        .delete(schema.acara)
+        .where(eq(schema.acara.keluargaId, kel.id));
+      await db
+        .delete(schema.pengumuman)
+        .where(eq(schema.pengumuman.sasaranKeluargaId, kel.id));
+      await db
+        .delete(schema.pengguna)
+        .where(eq(schema.pengguna.keluargaId, kel.id));
+      await db
+        .delete(schema.keluarga)
+        .where(eq(schema.keluarga.id, kel.id));
+      // Berkas dihapus belakangan (rmSync force: berkas yang sudah tidak
+      // ada tidak menggagalkan penghapusan); log penghapusan disimpan
+      // sebagai jejak audit pemilik.
+      for (const kunci of kunciBerkas) await ctx.blobs.delete(kunci);
+      await catatLogPemilik(
+        db,
+        "hapus_keluarga",
+        kel.id,
+        `Keluarga "${kel.nama}" dihapus permanen beserta ${acaraKeluarga.length} acara, ${catatanKeluarga.length} tamu, ${scanKeluarga.length} scan. Alasan: ${args.alasan}`,
+      );
+      ctx.invalidateQueries();
+      return {
+        ok: true,
+        acaraDihapus: acaraKeluarga.length,
+        tamuDihapus: catatanKeluarga.length,
+        scanDihapus: scanKeluarga.length,
+      };
     },
   }),
 

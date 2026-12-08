@@ -151,6 +151,7 @@ const AKSI_PEMILIK = new Set([
   "listFamilies",
   "setFamilyStatus",
   "resetFamilyAccess",
+  "hapusKeluarga",
   "cancelSubscription",
   "listActiveSubscriptions",
   "listFamilyEvents",

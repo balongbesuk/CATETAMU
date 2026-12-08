@@ -100,6 +100,7 @@ function BarisKeluarga({ item }: { item: KeluargaItem }) {
   const [alasan, setAlasan] = useState("");
   const [pesanError, setPesanError] = useState("");
   const [info, setInfo] = useState("");
+  const [tampilKonfirmasiHapus, setTampilKonfirmasiHapus] = useState(false);
 
   function segarkan() {
     void queryClient.invalidateQueries({ queryKey: ["keluargaPemilik"] });
@@ -122,6 +123,18 @@ function BarisKeluarga({ item }: { item: KeluargaItem }) {
     },
     onError: (e) =>
       setPesanError(e instanceof Error ? e.message : "Atur ulang akses gagal."),
+  });
+  const hapus = useMutation({
+    mutationFn: api.hapusKeluarga,
+    onSuccess: (d) => {
+      setInfo(
+        `Keluarga "${item.nama}" dihapus permanen (${d.acaraDihapus} acara, ${d.tamuDihapus} tamu, ${d.scanDihapus} scan).`,
+      );
+      setTampilKonfirmasiHapus(false);
+      segarkan();
+    },
+    onError: (e) =>
+      setPesanError(e instanceof Error ? e.message : "Keluarga gagal dihapus."),
   });
 
   return (
@@ -156,7 +169,7 @@ function BarisKeluarga({ item }: { item: KeluargaItem }) {
       )}
       <div className="mt-2 flex flex-wrap items-end gap-2">
         <label className="block min-w-0 flex-1 text-sm">
-          Alasan (wajib untuk menonaktifkan / tindakan)
+          Alasan (wajib untuk menonaktifkan / menghapus / tindakan)
           <input
             aria-label={`Alasan tindakan untuk keluarga ${item.nama}`}
             value={alasan}
@@ -214,7 +227,67 @@ function BarisKeluarga({ item }: { item: KeluargaItem }) {
         >
           Atur ulang akses (cabut sesi)
         </button>
+        {item.id !== 1 ? (
+          <button
+            type="button"
+            disabled={hapus.isPending}
+            onClick={() => {
+              setPesanError("");
+              setInfo("");
+              setTampilKonfirmasiHapus(true);
+            }}
+            className="rounded-lg border border-bahaya px-3 py-2 font-semibold text-bahaya disabled:opacity-50"
+          >
+            Hapus
+          </button>
+        ) : (
+          <span className="text-xs text-redup">
+            Keluarga bawaan tidak dapat dihapus.
+          </span>
+        )}
       </div>
+      {tampilKonfirmasiHapus && (
+        <div className="mt-3 rounded-lg border border-bahaya bg-bahaya-lembut p-3">
+          <p className="font-semibold text-bahaya">
+            Hapus keluarga &ldquo;{item.nama}&rdquo; secara permanen?
+          </p>
+          <p className="mt-1 text-sm">
+            Data yang ikut terhapus: {item.jumlahAcara} acara ·{" "}
+            {item.jumlahTamu} tamu buku tamu · {item.jumlahScan} scan
+            (termasuk draf, undangan, RSVP, dan berkasnya). Data terhapus
+            permanen dan tidak bisa dikembalikan. Alasan pada kolom di
+            atas akan dicatat.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={hapus.isPending}
+              onClick={() => {
+                setPesanError("");
+                setInfo("");
+                if (!alasan.trim()) {
+                  setPesanError("Alasan penghapusan wajib dicatat.");
+                  return;
+                }
+                hapus.mutate({
+                  keluargaId: item.id,
+                  alasan: alasan.trim(),
+                });
+              }}
+              className="rounded-lg bg-bahaya px-3 py-2 font-semibold text-di-atas-bahaya disabled:opacity-50"
+            >
+              Hapus permanen
+            </button>
+            <button
+              type="button"
+              onClick={() => setTampilKonfirmasiHapus(false)}
+              className="rounded-lg border border-garis px-3 py-2"
+            >
+              Batal
+            </button>
+          </div>
+        </div>
+      )}
       {pesanError && <PesanGagal pesan={pesanError} />}
       {info && (
         <p role="status" className="mt-2 text-sm font-medium text-zamrud">
@@ -240,6 +313,8 @@ function KelolaKeluarga() {
       <p className="mt-1 text-sm text-redup">
         Hanya metadata akun dan langganan. Menonaktifkan akun tidak
         menghapus datanya; akun dapat diaktifkan kembali kapan saja.
+        Tombol Hapus menghapus keluarga beserta seluruh datanya secara
+        permanen.
       </p>
       <div className="mt-3 flex flex-col gap-3">
         {data.data.keluarga.map((k) => (
