@@ -667,6 +667,9 @@ async function ocrGemini(
   ].filter((m, i, semua) => semua.indexOf(m) === i);
   let galat404: Error | null = null;
   for (const model of kandidat) {
+    // Dicatat untuk tiap percobaan (termasuk kandidat pertama) supaya
+    // nama model yang benar-benar dipakai selalu bisa dicek dari log.
+    console.log(`[catetamu] OCR Gemini: memakai model ${model}.`);
     try {
       const baris = await panggilGemini(
         model,
