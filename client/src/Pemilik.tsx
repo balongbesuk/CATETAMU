@@ -19,6 +19,13 @@ import {
 import { formatRupiah, formatTanggalWaktu } from "./lib";
 import { LogOut } from "lucide-react";
 
+// Kode tindakan log (mis. hapus_keluarga) ditampilkan sebagai label yang
+// bisa dibaca, bukan kode teknis.
+function labelTindakan(kode: string): string {
+  const kata = kode.replaceAll("_", " ");
+  return kata.charAt(0).toUpperCase() + kata.slice(1);
+}
+
 const FIELDS = actionFields<typeof Actions>();
 
 type KeluargaItem = ApiResponse<typeof api, "listFamilies">["keluarga"][number];
@@ -172,8 +179,8 @@ function BarisKeluarga({ item }: { item: KeluargaItem }) {
           Alasan nonaktif: {item.alasanNonaktif}
         </p>
       )}
-      <div className="mt-2 flex flex-wrap items-end gap-2">
-        <label className="block min-w-0 flex-1 text-sm">
+      <div className="mt-2">
+        <label className="block text-sm">
           Alasan (wajib untuk menonaktifkan / menghapus / tindakan)
           <input
             aria-label={`Alasan tindakan untuk keluarga ${item.nama}`}
@@ -182,6 +189,7 @@ function BarisKeluarga({ item }: { item: KeluargaItem }) {
             className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
           />
         </label>
+        <div className="mt-2 flex flex-wrap gap-2">
         {item.status === "aktif" ? (
           <button
             type="button"
@@ -250,6 +258,7 @@ function BarisKeluarga({ item }: { item: KeluargaItem }) {
             Keluarga bawaan tidak dapat dihapus.
           </span>
         )}
+        </div>
       </div>
       {tampilKonfirmasiHapus && (
         <div className="mt-3 rounded-lg border border-bahaya bg-bahaya-lembut p-3">
@@ -341,12 +350,21 @@ function KelolaKeluarga() {
         ))}
       </div>
       {data.data.log.length > 0 && (
-        <div className="mt-4">
+        <div className="mt-4 rounded-lg border border-garis bg-lembar p-3">
           <h5 className="font-semibold">Catatan Tindakan Pemilik</h5>
-          <ul className="mt-1 flex flex-col gap-1 text-sm text-redup">
+          <ul className="mt-3 flex flex-col">
             {data.data.log.map((l) => (
-              <li key={l.id}>
-                {formatTanggalWaktu(l.dibuatPada)} · {l.tindakan} · {l.rincian}
+              <li
+                key={l.id}
+                className="border-t border-garis py-3 first:border-t-0 first:pt-0 last:pb-0"
+              >
+                <p className="text-xs text-redup">
+                  {formatTanggalWaktu(l.dibuatPada)}
+                </p>
+                <p className="mt-0.5 text-sm font-semibold">
+                  {labelTindakan(l.tindakan)}
+                </p>
+                <p className="mt-0.5 text-sm text-redup">{l.rincian}</p>
               </li>
             ))}
           </ul>

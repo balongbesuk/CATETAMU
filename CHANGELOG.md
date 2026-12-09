@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-09 — Rapikan Log Tindakan Pemilik & Kolom Alasan
+- **Catatan Tindakan Pemilik ([Pemilik.tsx](client/src/Pemilik.tsx))**: Log yang tadinya baris teks polos tanpa wadah kini tinggal dalam kartu berbingkai seperti kartu keluarga — tiap entri jadi baris rapi dengan tanggal sendiri, nama tindakan tebal, dan rincian di bawahnya. Kode tindakan (`hapus_keluarga`, dsb.) ditampilkan sebagai label yang bisa dibaca.
+- **Kolom Alasan ([Pemilik.tsx](client/src/Pemilik.tsx))**: Kolom Alasan kini selebar kartu di baris sendiri, tombol-tombol tindakan di baris bawahnya — sebelumnya kolomnya kejepit satu kata per baris di lebar ~1000px karena berbagi baris dengan tombol.
+
 ## 2026-12-09 — Migrasi Atomik & Pembersihan Impor Server
 - **Migrasi SQLite Atomik ([standalone/migrate.ts](standalone/migrate.ts))**: Setiap berkas migrasi kini dijalankan beserta pencatatan `__catetamu_migrasi` dalam satu `client.batch(..., "write")` agar tidak meninggalkan tabel setengah termigrasi bila proses berhenti di tengah jalan.
 - **Pembersihan Impor ([server/src/inti.ts](server/src/inti.ts))**: Menghapus 6 impor yang tidak terpakai setelah pemecahan `actions.ts`.
