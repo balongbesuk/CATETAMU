@@ -33,13 +33,16 @@ export async function jalankanMigrasi(
       .split("--> statement-breakpoint")
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
-    for (const stmt of pernyataan) {
-      await client.execute(stmt);
-    }
-    await client.execute({
-      sql: "INSERT INTO __catetamu_migrasi (nama, diterapkan_pada) VALUES (?, ?)",
-      args: [nama, Date.now()],
-    });
+    await client.batch(
+      [
+        ...pernyataan,
+        {
+          sql: "INSERT INTO __catetamu_migrasi (nama, diterapkan_pada) VALUES (?, ?)",
+          args: [nama, Date.now()],
+        },
+      ],
+      "write",
+    );
     diterapkan.push(nama);
   }
   return diterapkan;

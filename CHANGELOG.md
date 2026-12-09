@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-09 — Migrasi Atomik & Pembersihan Impor Server
+- **Migrasi SQLite Atomik ([standalone/migrate.ts](standalone/migrate.ts))**: Setiap berkas migrasi kini dijalankan beserta pencatatan `__catetamu_migrasi` dalam satu `client.batch(..., "write")` agar tidak meninggalkan tabel setengah termigrasi bila proses berhenti di tengah jalan.
+- **Pembersihan Impor ([server/src/inti.ts](server/src/inti.ts))**: Menghapus 6 impor yang tidak terpakai setelah pemecahan `actions.ts`.
+
 ## 2026-12-09 — GitHub Actions CI
 - **Workflow CI ([.github/workflows/ci.yml](.github/workflows/ci.yml))**: Menambahkan pipeline otomatis pada push/PR ke `main` untuk menjalankan `bun install --frozen-lockfile`, `bun run setup`, `bun test`, dan `bun run build` di folder `standalone/`.
 
