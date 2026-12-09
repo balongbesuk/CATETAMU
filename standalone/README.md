@@ -1,6 +1,6 @@
 # CATETAMU — Versi Server Mandiri (Standalone)
 
-Folder ini berisi versi CATETAMU yang **berjalan sendiri di server/VPS
+Folder ini berisi versi CATETAMU yang **berjalan sendiri di server
 tanpa layanan Muse**: satu proses server HTTP melayani aplikasi web,
 seluruh aksi aplikasi, database, dan penyimpanan foto. Kode fitur,
 tampilan (halaman depan, login, dashboard mengikuti mockup), dan
@@ -10,14 +10,19 @@ hanya tempat berjalannya:
 | Kebutuhan | Di Muse | Di versi mandiri |
 | --- | --- | --- |
 | Server HTTP | Worker Muse | `server.ts` (Node.js / Bun, `node:http`) |
-| Database | `ctx.db` Muse | SQLite lokal `data/catetamu.db` (drizzle + libsql, skema & migrasi 0001–0007 yang sama) |
+| Database | `ctx.db` Muse | SQLite lokal `data/catetamu.db` (drizzle + libsql, skema & migrasi 0001–0010 yang sama) |
 | Foto scan / bukti transfer / foto sampul | `ctx.blobs` | Berkas lokal di `data/files/`, dilayani lewat `/files/…` |
 | Baca foto buku tamu (OCR) | Mesin bawaan Muse | API **Datalab/Chandra** (utama) → **Gemini** (cadangan) → **Google Vision** (terakhir) |
-| API key OCR | Diatur di dalam aplikasi | Tetap diatur di dalam aplikasi: **Pengaturan → API Key OCR** (tersimpan di database), atau variabel lingkungan untuk key milik server |
+| API key OCR | Diatur pemilik aplikasi | Diatur pemilik di **Panel Pemilik → Kunci API OCR Server**, atau lewat variabel lingkungan |
 
 Tidak ada logika bisnis yang ditulis ulang: server mandiri memuat
 `server/src/actions.ts` yang sama dan memanggilnya dengan konteks
 pengganti lokal (`runtime.ts`).
+
+Aplikasi ini juga **PWA**: manifest dan service worker disertakan
+(`pwa/`), sehingga aplikasi dapat dipasang dari peramban HP ke layar
+utama dan dibuka seperti aplikasi biasa, termasuk saat luring untuk
+halaman yang sudah dibuka.
 
 ---
 
@@ -45,21 +50,25 @@ Menjalankan hasil build dengan Node (tanpa Bun):
 node dist/server.mjs
 ```
 
+Di HP, buka lewat peramban lalu pilih "Pasang aplikasi" / "Tambahkan
+ke layar utama" untuk memasang PWA-nya.
+
 ---
 
 ## Pengaturan lewat variabel lingkungan
 
 | Variabel | Bawaan | Keterangan |
 | --- | --- | --- |
-| `PORT` | `8787` | Port internal server (Nginx meneruskan ke sini) |
-| `HOST` | `127.0.0.1` | Alamat dengar; biarkan `127.0.0.1` di belakang Nginx |
+| `PORT` | `8787` | Port internal server (reverse proxy / tunnel meneruskan ke sini) |
+| `HOST` | `127.0.0.1` | Alamat dengar; biarkan `127.0.0.1` di belakang proxy |
 | `CATETAMU_KUNCI_PEMILIK` | *(kosong)* | **Wajib untuk internet.** Kunci rahasia pemilik aplikasi (min. 16 karakter acak) |
 | `CATETAMU_DATA_DIR` | `<standalone>/data` | Lokasi database + foto |
 | `CATETAMU_DIR` | folder kerja proses | Lokasi folder `standalone/` bila menjalankan bundle dari folder lain |
 | `DATALAB_API_KEY` | – | Key Datalab/Chandra milik server (cadangan; key utama diatur dari dalam aplikasi) |
 | `GEMINI_API_KEY` | – | Key Gemini milik server (cadangan) |
 | `GOOGLE_VISION_API_KEY` | – | Key Google Vision milik server (cadangan) |
-| `CATETAMU_MODEL_GEMINI` | `gemini-2.0-flash` | Model Gemini untuk jalur cadangan |
+| `CATETAMU_MODEL_GEMINI` | *(otomatis)* | Model Gemini dipilih otomatis dari daftar model yang masih tersedia; isi variabel ini hanya untuk memaksa satu model tertentu |
+| `GEMINI_API_URL` | alamat API Gemini | Alamat API Gemini (bawaan: endpoint `generativelanguage.googleapis.com`) |
 | `DATALAB_API_URL` | alamat API Extract Datalab | Alamat API Datalab (bawaan: endpoint Extract Datalab `api/v1/extract`) |
 
 Contoh lengkap ada di `.env.example`. Server membaca variabel dari
@@ -95,113 +104,75 @@ pengaturan umum untuk seksi harga di halaman depan.
 ## OCR: Datalab / Chandra
 
 Urutan jalur baca foto mengikuti PRD: **Datalab/Chandra → Gemini →
-Google Vision**. Key diatur seperti sekarang:
+Google Vision**. Model Gemini dipilih otomatis dari daftar model yang
+masih tersedia (model lama yang sudah dipensiunkan penyedia akan
+dilewati); variabel `CATETAMU_MODEL_GEMINI` hanya untuk memaksa satu
+model tertentu.
 
-- **Paket gratis**: pengguna mengatur key-nya sendiri di
-  **Pengaturan → API Key OCR**.
-- **Paket berbayar**: pemilik server mengaturkan — dari Panel Pemilik /
-  Pengaturan saat membuka mode pemilik, atau lewat variabel lingkungan
-  `DATALAB_API_KEY` dsb.
+Kunci OCR diatur pemilik aplikasi:
 
-Key tersimpan di tabel `kredensial_ocr` pada database lokal dan tidak
-pernah ditampilkan utuh kembali (hanya samarannya). Bila scan gagal,
-sebab sebenarnya tercatat di log server (`pm2 logs catetamu`) — mis.
-key belum diatur, key ditolak penyedia, atau kuota habis. Jalur Google
-Vision adalah cadangan terakhir: ia membaca teks lalu menguraikan
-baris secara sederhana, semua baris ditandai "perlu diperiksa" —
-layar pratinjau + koreksi memang dirancang untuk itu.
+- **Panel Pemilik → Kunci API OCR Server** (tersimpan terenkripsi di
+  database, tidak pernah ditampilkan utuh kembali).
+- Atau lewat variabel lingkungan `DATALAB_API_KEY`, `GEMINI_API_KEY`,
+  `GOOGLE_VISION_API_KEY` (cadangan bila kunci belum diatur dari
+  dalam aplikasi).
+
+Kunci OCR per keluarga (pengguna gratis mengatur kunci sendiri) belum
+tersedia — saat ini semua pemindaian memakai kunci server milik
+pemilik aplikasi.
+
+Bila scan gagal, sebab sebenarnya tercatat di log server (`pm2 logs
+catetamu`) — mis. key belum diatur, key ditolak penyedia, atau kuota
+habis. Jalur Google Vision adalah cadangan terakhir: ia membaca teks
+lalu menguraikan baris secara sederhana, semua baris ditandai "perlu
+diperiksa" — layar pratinjau + koreksi memang dirancang untuk itu.
 
 ---
 
-## Memasang di VPS dengan aaPanel + Nginx + PM2
+## Memasang di server sendiri
 
-Contoh di bawah mengikuti panel VPS (aaPanel 8, Nginx dan PM2 sudah
-tersedia, Node.js v24 terpasang, Bun belum — karena itu contoh ini
-memakai Node untuk menjalankan server; Bun dipakai untuk build).
+Pemasangan lengkap (Bun → ambil kode → build → PM2 → buka ke
+internet lewat Cloudflare Tunnel) dijelaskan langkah demi langkah di
+[README utama, bagian Cara Memasang](../README.md#cara-memasang).
+Yang khusus untuk versi mandiri:
 
-### 0. Siapkan ruang disk
+- **Jalankan dengan PM2**: isi `CATETAMU_KUNCI_PEMILIK` di
+  `ecosystem.config.cjs` dengan kunci acak milikmu (mis. hasil
+  `openssl rand -hex 24`) sebelum start pertama, lalu:
 
-Periksa sisa disk dulu (`df -h`). CATETAMU sendiri kecil (±250 MB
-termasuk dependensi), tetapi foto scan tersimpan di server — sisakan
-ruang yang cukup untuk `data/`.
+  ```bash
+  pm2 start ecosystem.config.cjs
+  pm2 save
+  pm2 startup   # ikuti perintah yang ditampilkan agar PM2 ikut menyala saat server reboot
+  ```
 
-### 1. Ambil kode & pasang dependensi
-
-Lewat Terminal aaPanel atau SSH:
-
-```bash
-cd /www/wwwroot
-git clone <alamat-repo-catetamu> catetamu
-cd catetamu/standalone
-```
-
-Pasang Bun (sekali saja, untuk build) lewat petunjuk resmi di situs
-bun.sh, lalu pastikan `bun` terbaca di PATH. Setelah itu:
-
-```bash
-bun install
-bun run build
-```
-
-Hasilnya: aplikasi web di `public/` dan server satu berkas di
-`dist/server.mjs`. Database dibuat & dimigrasi otomatis (0001–0007)
-pada penyalaan pertama di `data/catetamu.db`.
-
-### 2. Atur kunci pemilik
-
-Edit `ecosystem.config.cjs`: isi `CATETAMU_KUNCI_PEMILIK` dengan
-kunci acak milikmu (contoh: hasil `openssl rand -hex 24`), dan
-sesuaikan `PORT` bila 8787 sudah dipakai aplikasi lain.
-
-### 3. Jalankan selalu dengan PM2
-
-```bash
-pm2 start ecosystem.config.cjs
-pm2 save
-pm2 startup   # ikuti perintah yang ditampilkan agar PM2 ikut menyala saat server reboot
-```
-
-Periksa: `pm2 logs catetamu` harus menampilkan
-"CATETAMU versi mandiri berjalan" dan mode PUBLIK.
-Cek kesehatan: `curl 127.0.0.1:8787/healthz` →
-`{"ok":true,"layanan":"catetamu-mandiri"}`.
-
-**Alternatif Supervisor** (bawaan aaPanel): tambahkan program baru
-dengan isi dari `supervisor.conf` di folder ini (sesuaikan path-nya).
-
-### 4. Pasang domain + Nginx + HTTPS di aaPanel
-
-1. **Website → Add site**: isi domain CATETAMU (mis.
-   `catetamu.domain-kamu.id`), root folder bebas (tidak dipakai —
-   aplikasi dilayani proxy), tanpa PHP.
-2. Buka pengaturan situs → **Reverse Proxy → Add proxy**:
-   - Proxy name: `catetamu`
-   - Target URL: `127.0.0.1:8787` (dengan skema http)
-   - Send domain: `$host`
-3. Masih di pengaturan situs → **SSL → Let's Encrypt**: centang
-   domain, Apply, lalu aktifkan **Force HTTPS**.
-4. Batas ukuran unggahan: contoh blok Nginx lengkap ada di
-   `nginx-catetamu.conf` — yang penting `client_max_body_size 30m;`
-   (foto buku tamu dikirim sebagai base64) dan
-   `proxy_read_timeout 180s;` (OCR bisa ±2 menit). Di aaPanel nilai
-   ini diatur lewat *Config Files* situs.
-
-### 5. Selesai — periksa dari luar
-
-- Buka domain CATETAMU-mu → halaman depan tampil.
-- Isi kunci pemilik di formulir halaman Masuk sekali di perambanmu →
-  kamu masuk sebagai pemilik (Panel Pemilik terbuka).
-- Pengguna lain menekan **Daftar**, membuat akun + keluarganya
-  sendiri; datanya terpisah penuh per keluarga seperti di versi Muse.
-- Atur key Datalab di **Pengaturan → API Key OCR**, lalu coba pindai
-  satu halaman buku tamu.
+  Periksa: `pm2 logs catetamu` menampilkan "CATETAMU versi mandiri
+  berjalan" dan mode PUBLIK. Cek kesehatan:
+  `curl 127.0.0.1:8787/healthz` →
+  `{"ok":true,"layanan":"catetamu-mandiri"}`.
+- **Alternatif Supervisor**: tambahkan program baru dengan isi dari
+  `supervisor.conf` di folder ini (sesuaikan path-nya).
+- **Reverse proxy**: aplikasi hanya perlu satu proxy ke
+  `127.0.0.1:8787` — contoh blok Nginx ada di `nginx-catetamu.conf`
+  (yang penting `client_max_body_size 30m;` karena foto dikirim
+  sebagai base64, dan `proxy_read_timeout 180s;` karena OCR bisa
+  ±2 menit). Cloudflare Tunnel dapat dipakai sebagai pengganti
+  Nginx + HTTPS.
+- **Ruang disk**: CATETAMU sendiri kecil (±250 MB termasuk
+  dependensi), tetapi foto scan tersimpan di server — sisakan ruang
+  yang cukup untuk `data/`.
 
 ---
 
 ## Memperbarui ke versi terbaru
 
+Sebelum `git pull`, catat isi `CATETAMU_KUNCI_PEMILIK` di
+`ecosystem.config.cjs` — file itu tidak ada di repo dan tidak boleh
+tertimpa. Bila `git pull` menolak karena file itu berubah, simpan
+salinannya, selesaikan pull, lalu kembalikan kuncinya sebelum restart.
+
 ```bash
-cd /www/wwwroot/catetamu
+cd CATETAMU
 git pull
 cd standalone
 bun install
@@ -228,12 +199,12 @@ baru, selesai.
 | Gejala | Periksa |
 | --- | --- |
 | Situs tampil "Aplikasi web belum dibangun" | `bun run build` belum dijalankan di folder `standalone/` |
-| `502 Bad Gateway` di Nginx | Proses mati: `pm2 status`, `pm2 logs catetamu`; pastikan `PORT` di PM2 sama dengan target reverse proxy |
-| Scan selalu "belum berhasil dibaca" | `pm2 logs catetamu` mencatat sebab OCR sebenarnya (key belum diatur / ditolak / kuota). Atur key di Pengaturan → API Key OCR |
-| Panel Pemilik menolak (403) | Isi kunci pemilik di formulir halaman Masuk di peramban yang sama; pastikan `CATETAMU_KUNCI_PEMILIK` terisi di konfigurasi PM2 lalu `pm2 restart catetamu --update-env` |
+| `502 Bad Gateway` (reverse proxy / tunnel) | Proses mati: `pm2 status`, `pm2 logs catetamu`; pastikan `PORT` di PM2 sama dengan target reverse proxy / tunnel |
+| Scan selalu "belum berhasil dibaca" | `pm2 logs catetamu` mencatat sebab OCR sebenarnya (key belum diatur / ditolak / kuota). Atur key di Panel Pemilik → Kunci API OCR Server |
+| Panel Pemilik menolak (403) | Isi kunci pemilik di formulir halaman Masuk di peramban yang sama; setelah mengubah kunci, restart dengan `pm2 delete catetamu` lalu `pm2 start ecosystem.config.cjs` (restart biasa tidak selalu memuat env baru) |
 | Pengguna diminta masuk terus | Wajar di mode publik: tanpa login hanya halaman depan, undangan tamu, dan daftar/masuk yang terbuka |
-| Unggahan foto gagal di tengah | Naikkan `client_max_body_size` Nginx menjadi `30m` |
-| Port 8787 bentrok | Ubah `PORT` di `ecosystem.config.cjs` **dan** target reverse proxy Nginx |
+| Unggahan foto gagal di tengah | Naikkan `client_max_body_size` reverse proxy menjadi `30m` |
+| Port 8787 bentrok | Ubah `PORT` di `ecosystem.config.cjs` **dan** target reverse proxy / tunnel |
 
 ## Isi folder ini
 
@@ -241,10 +212,11 @@ baru, selesai.
 | --- | --- |
 | `server.ts` | Server HTTP mandiri (aksi, berkas, statis, gerbang pemilik/login) |
 | `runtime.ts` | Pengganti `ctx` Muse: blobs → berkas lokal, inference → OCR Datalab/Gemini/Vision |
-| `migrate.ts` | Menjalankan migrasi `drizzle/0001–0007` ke SQLite lokal, aman diulang |
+| `migrate.ts` | Menjalankan migrasi `drizzle/0001–0010` ke SQLite lokal, aman diulang |
 | `setup.mjs` | Menyiapkan salinan sumber `.build-src/` + tautan paket shim SDK |
 | `shims/space-sdk/` | Paket pengganti lokal untuk impor `@hatch/space-sdk*` di kode aplikasi (defineAction, klien RPC, makro batas input) |
 | `build-client.ts` / `build-server.ts` | Build aplikasi web ke `public/` dan server ke `dist/server.mjs` |
+| `pwa/` | Manifest + service worker PWA (ikon, pasang ke layar utama) |
 | `ecosystem.config.cjs` | Konfigurasi PM2 |
 | `supervisor.conf` | Alternatif Supervisor |
 | `nginx-catetamu.conf` | Contoh blok Nginx (reverse proxy) |
