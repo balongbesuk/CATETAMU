@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-09 — Status Kosong di Halaman Keluarga Kini Punya Rumah
+- **Status kosong keluarga**: Pesan kosong di halaman keluarga yang tadinya teks lepas kini tinggal dalam kartu berbingkai seperti bagian lainnya — "Belum ada pencarian." dan "Tidak ditemukan tamu yang cocok" di Cari Tamu, "Belum ada data." di Rangkuman Per Orang, "Belum ada acara." di Beranda/Acara, "Belum ada catatan tamu" di detail acara, "Belum ada keanggotaan" dan "Belum ada anggota" di Akun, "Belum ada data tamu lama" dan "Belum ada tamu undangan" di Undangan Digital, serta "Belum ada baris pada draf ini" di pratinjau scan. Paragraf penjelasan di bawah judul dan teks yang sudah berada dalam kartu tidak diubah.
+
 ## 2026-12-09 — Tombol Tema di Sheet "Lainnya" Kini Selebar Baris
 - **Tombol Tema ([components.tsx](client/src/components.tsx))**: Tombol "Tampilan gelap/terang" di sheet Menu Lainnya tadinya hanya selebar ikon + teks (173px dari baris 358px di HP 390px), sehingga ketukan di sisi kanan baris tidak merespons — harus menekan dekat teks. Kini tombol `w-full min-h-11` sehingga seluruh baris bisa diketuk; perbaikan yang sama berlaku di sidebar desktop.
 

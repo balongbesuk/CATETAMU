@@ -81,14 +81,16 @@ export function HalamanCari({ kataAwal }: { kataAwal?: string }) {
       </form>
       <div className="mt-4 flex flex-col gap-3">
         {dicari.trim() === "" && (
-          <p className="text-redup">Belum ada pencarian.</p>
+          <p className="rounded-lg border border-garis bg-lembar p-3 text-redup">
+            Belum ada pencarian.
+          </p>
         )}
         {hasil.isPending && dicari.trim() !== "" && (
           <p role="status">Mencari…</p>
         )}
         {hasil.error && <PesanGagal pesan="Pencarian gagal. Coba lagi." />}
         {hasil.data && hasil.data.hasil.length === 0 && (
-          <p className="text-redup">
+          <p className="rounded-lg border border-garis bg-lembar p-3 text-redup">
             Tidak ditemukan tamu yang cocok dengan “{dicari}”.
           </p>
         )}
@@ -194,7 +196,7 @@ export function HalamanRangkuman() {
               </label>
             </div>
             {rangkuman.data.perOrang.length === 0 ? (
-              <p className="mt-2 text-redup">
+              <p className="mt-2 rounded-lg border border-garis bg-lembar p-3 text-redup">
                 Belum ada data. Rangkuman terisi setelah ada catatan tamu
                 tersimpan.
               </p>

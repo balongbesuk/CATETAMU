@@ -780,7 +780,7 @@ export function ScanFlow({
             </div>
           )}
           {!drafLamaKosong && baris.length === 0 && (
-            <p className="mt-4 text-sm text-redup">
+            <p className="mt-4 rounded-lg border border-garis bg-lembar p-3 text-sm text-redup">
               Belum ada baris pada draf ini. Tambahkan baris secara manual
               dengan tombol di bawah, atau buang draf ini.
             </p>

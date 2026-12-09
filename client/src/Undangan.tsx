@@ -1021,7 +1021,7 @@ function PilihDariTamuLama({
   const orang = orangQ.data.orang;
   if (orang.length === 0) {
     return (
-      <p className="text-sm text-redup">
+      <p className="rounded-lg border border-garis bg-lembar p-3 text-sm text-redup">
         Belum ada data tamu lama pada keluargamu. Tamu dari acara-acara
         sebelumnya akan tampil di sini lengkap dengan riwayat pemberiannya.
       </p>
@@ -1755,7 +1755,7 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
               </div>
             )}
             {d.tamu.length === 0 ? (
-              <p className="mt-3 text-sm text-redup">
+              <p className="mt-3 rounded-lg border border-garis bg-lembar p-3 text-sm text-redup">
                 Belum ada tamu undangan. Tambahkan dengan mengetik nama dan
                 alamat, tempel daftar tamu, atau ambil dari data tamu lama
                 keluargamu.

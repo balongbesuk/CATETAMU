@@ -952,7 +952,7 @@ export function DetailAcara({
           Daftar Tamu ({catatan.length})
         </h3>
         {catatan.length === 0 ? (
-          <p className="mt-2 text-redup">
+          <p className="mt-2 rounded-lg border border-garis bg-lembar p-3 text-redup">
             Belum ada catatan tamu pada acara ini. Pindai foto buku tamu atau
             tambah data manual untuk mulai mencatat.
           </p>

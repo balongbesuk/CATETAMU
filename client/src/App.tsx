@@ -483,7 +483,7 @@ function Dashboard({
             </div>
           ) : (
             <div className="mt-3">
-              <p className="text-redup">
+              <p className="rounded-lg border border-garis bg-lembar p-3 text-redup">
                 Belum ada acara. Buat acara pertamamu — misalnya khitanan atau
                 pernikahan — lalu pindai buku tamunya halaman demi halaman.
               </p>
@@ -589,7 +589,7 @@ function Dashboard({
         </button>
       </div>
       {d.acara.length === 0 ? (
-        <p className="mt-3 text-redup">
+        <p className="mt-3 rounded-lg border border-garis bg-lembar p-3 text-redup">
           {d.peran === "anggota"
             ? "Belum ada acara yang mengundangmu di keluarga ini."
             : "Belum ada acara. Buat acara pertamamu — misalnya khitanan atau pernikahan — lalu pindai buku tamunya halaman demi halaman."}
@@ -683,7 +683,9 @@ function HalamanAcara({
         />
       )}
       {dash.data && dash.data.acara.length === 0 && !tampilForm && (
-        <p className="mt-3 text-redup">Belum ada acara.</p>
+        <p className="mt-3 rounded-lg border border-garis bg-lembar p-3 text-redup">
+          Belum ada acara.
+        </p>
       )}
       <div className="mt-4 flex flex-col gap-3">
         {dash.data?.acara.map((a) => (

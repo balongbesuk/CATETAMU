@@ -509,7 +509,7 @@ export function HalamanAkun({
           <section aria-label="Keanggotaan saya">
             <h3 className="font-serif text-lg font-bold">Keanggotaan Saya</h3>
             {data.keanggotaan.length === 0 ? (
-              <p className="mt-1 text-sm text-redup">
+              <p className="mt-1 rounded-lg border border-garis bg-lembar p-3 text-sm text-redup">
                 Belum ada keanggotaan. Bila keluarga lain mengundangmu
                 membantu acaranya, keanggotaanmu tampil di sini.
               </p>
@@ -700,7 +700,7 @@ export function SeksiUndanganAcara({ acaraId }: { acaraId: number }) {
 
       <h4 className="mt-4 font-serif font-semibold">Anggota Acara Ini</h4>
       {d.anggota.length === 0 ? (
-        <p className="mt-1 text-sm text-redup">
+        <p className="mt-1 rounded-lg border border-garis bg-lembar p-3 text-sm text-redup">
           Belum ada anggota. Anggota tampil di sini setelah membuka kode
           undangan dan menekan Gabung.
         </p>
