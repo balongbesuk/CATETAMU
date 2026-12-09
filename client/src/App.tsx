@@ -373,7 +373,7 @@ function Dashboard({
       <p className="mt-2 text-sm text-redup">
         Orang terdata: {d.totalOrang} orang · Halaman scan terpakai:{" "}
         {d.scanTerpakai} dari {d.batasScanGratis.toLocaleString("id-ID")}{" "}
-        halaman gratis.
+        halaman gratis (total).
       </p>
       {d.paketAktif && (
         <p className="mt-1 text-sm font-medium text-zamrud">
@@ -1377,6 +1377,7 @@ export function App() {
               bukaManualAwal={detail.bukaManual}
               bukaDrafIdAwal={detail.scanId}
               onKembali={() => setDetail(null)}
+              onLihatPaket={bukaPembelian}
             />
           ) : tab === "dashboard" ? (
             <>

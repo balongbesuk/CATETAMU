@@ -3222,7 +3222,7 @@ export const Actions = {
 
   reextractDraft: defineAction({
     description:
-      "Membaca ulang foto tersimpan dari sebuah draf scan lama yang baris-barisnya belum sempat tersimpan di server, lalu menyimpan hasilnya sebagai baris draf. Pembacaan ulang memakai kuota halaman scan yang sama seperti pindai baru.",
+      "Membaca ulang foto tersimpan dari sebuah draf scan lama yang baris-barisnya belum sempat tersimpan di server, lalu menyimpan hasilnya sebagai baris draf. Baca ulang tidak menambah hitungan kuota, tapi tetap memakai layanan OCR.",
     request: z.object({
       scanId: z.number().int().positive(),
       dataBase64: z.string().min(1).max(20_000_000),

@@ -635,12 +635,17 @@ export function DetailAcara({
   bukaManualAwal,
   bukaDrafIdAwal,
   onKembali,
+  onLihatPaket,
 }: {
   acaraId: number;
   bukaScanAwal?: boolean;
   bukaManualAwal?: boolean;
   bukaDrafIdAwal?: number | null;
   onKembali: () => void;
+  /** Diteruskan ke ScanFlow: tombol "Lihat Paket" saat scan ditolak
+      gate kuota — menutup popup lalu membuka Pengaturan di seksi
+      Paket Berbayar. */
+  onLihatPaket?: () => void;
 }) {
   const queryClient = useQueryClient();
   const [tampilScan, setTampilScan] = useState(
@@ -967,6 +972,7 @@ export function DetailAcara({
             acaraId={acaraId}
             drafScanId={drafDibukaId}
             tutupRef={scanTutupRef}
+            onLihatPaket={onLihatPaket}
             onTutup={() => {
               setTampilScan(false);
               setDrafDibukaId(null);

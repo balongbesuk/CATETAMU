@@ -787,7 +787,7 @@ export function PengaturanServer() {
         <h5 className="font-serif text-lg font-bold">Pemakaian Scan Buku Tamu</h5>
         <p className="mt-1 text-sm">
           {data.scanTerpakai} dari {data.batasScanGratis.toLocaleString("id-ID")}{" "}
-          halaman gratis sudah terpakai.
+          halaman gratis (total) sudah terpakai.
         </p>
         <div
           className="mt-2 h-3 w-full overflow-hidden rounded-full bg-paper"
@@ -912,7 +912,7 @@ export function HalamanPengaturan({
         <h3 className="font-serif text-xl font-bold">Pemakaian Scan Buku Tamu</h3>
         <p className="mt-1 text-sm">
           {data.scanTerpakai} dari {data.batasScanGratis.toLocaleString("id-ID")}{" "}
-          halaman gratis sudah terpakai.
+          halaman gratis (total) sudah terpakai.
         </p>
         <div
           className="mt-2 h-3 w-full overflow-hidden rounded-full bg-paper"
@@ -933,12 +933,25 @@ export function HalamanPengaturan({
           </p>
         ) : (
           data.scanTerpakai >= data.batasScanGratis && (
-            <p className="mt-2 text-sm font-semibold text-emas">
-              Batas gratis tercapai — scan berikutnya memerlukan paket
-              berbayar yang aktif. Tambah data manual, pencarian, rangkuman,
-              dan ekspor tetap dapat dipakai, dan seluruh datamu tetap
-              tersimpan.
-            </p>
+            <div>
+              <p className="mt-2 text-sm font-semibold text-emas">
+                Batas gratis tercapai — scan berikutnya memerlukan paket
+                berbayar yang aktif. Tambah data manual, pencarian, rangkuman,
+                dan ekspor tetap dapat dipakai, dan seluruh datamu tetap
+                tersimpan.
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  document
+                    .getElementById("bagian-paket")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                }
+                className="mt-2 rounded-lg bg-zamrud-gelap px-4 py-2 text-sm font-semibold text-di-atas-aksen"
+              >
+                Lihat Paket
+              </button>
+            </div>
           )
         )}
       </section>

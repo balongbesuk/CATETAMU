@@ -63,12 +63,20 @@ function keBarisDraf(baris: BarisDariServer[]): BarisDraf[] {
   }));
 }
 
+// Galat gate kuota scan dari server (scanPhoto dan reextractDraft)
+// selalu diawali frasa ini: hanya untuk galat itu tombol "Lihat Paket"
+// ditampilkan — galat OCR lain tidak ada hubungannya dengan paket.
+const adalahGalatKuota = (pesan: string) =>
+  pesan.includes("Batas halaman scan gratis") &&
+  pesan.includes("sudah tercapai");
+
 export function ScanFlow({
   acaraId,
   drafScanId,
   tutupRef,
   onSelesai,
   onTutup,
+  onLihatPaket,
 }: {
   acaraId: number;
   /** Bila diisi, komponen membuka draf scan tersimpan ini, bukan scan baru. */
@@ -78,6 +86,10 @@ export function ScanFlow({
   tutupRef?: { current: (() => void) | null };
   onSelesai: (jumlahTersimpan: number) => void;
   onTutup: () => void;
+  /** Bila diisi, galat gate kuota menampilkan tombol "Lihat Paket" yang
+      memanggilnya — menutup popup lalu membuka Pengaturan di seksi
+      Paket Berbayar. */
+  onLihatPaket?: () => void;
 }) {
   const membukaDraf = drafScanId != null;
   const [fase, setFase] = useState<"pilih" | "proses" | "pratinjau">(
@@ -575,6 +587,15 @@ export function ScanFlow({
             Pilih dari Galeri
           </button>
           {galat && <PesanGagal pesan={galat} />}
+          {onLihatPaket && adalahGalatKuota(galat) && (
+            <button
+              type="button"
+              onClick={onLihatPaket}
+              className="mt-2 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen"
+            >
+              Lihat Paket
+            </button>
+          )}
           {fotoSama && (
             <div
               role="alert"
@@ -750,8 +771,8 @@ export function ScanFlow({
                 Draf ini dibuat sebelum baris hasil scan tersimpan di server,
                 jadi {jumlahTercatat} baris bacaannya belum ikut tersimpan.
                 Foto aslinya masih ada — baca ulang dari foto tersimpan untuk
-                mengisi barisnya kembali. Pembacaan ulang memakai kuota
-                halaman scan yang sama seperti pindai baru.
+                mengisi barisnya kembali. Baca ulang tidak menambah hitungan
+                kuota, tapi tetap memakai layanan OCR.
               </p>
               <button
                 type="button"
@@ -764,6 +785,15 @@ export function ScanFlow({
                   : "Baca ulang dari foto tersimpan"}
               </button>
               {galatBacaUlang && <PesanGagal pesan={galatBacaUlang} />}
+              {onLihatPaket && adalahGalatKuota(galatBacaUlang) && (
+                <button
+                  type="button"
+                  onClick={onLihatPaket}
+                  className="mt-2 rounded-lg bg-zamrud-gelap px-4 py-2 font-semibold text-di-atas-aksen"
+                >
+                  Lihat Paket
+                </button>
+              )}
             </div>
           )}
           {!drafLamaKosong && baris.length === 0 && (
