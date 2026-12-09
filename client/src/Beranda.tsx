@@ -41,6 +41,10 @@ const LABEL_JENIS_PAKET: Record<string, string> = {
 };
 
 function gulirKe(id: string) {
+  if (id === "beranda") {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
 }
 
@@ -111,7 +115,7 @@ export function HalamanDepan({
 
   return (
     <div className="min-h-dvh bg-paper text-tinta">
-      <header className="sticky top-0 z-10 border-b border-garis bg-lembar/95 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-garis bg-lembar">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
           <LogoCatetamu />
           <nav
@@ -157,7 +161,7 @@ export function HalamanDepan({
                 <button
                   type="button"
                   onClick={onMasuk}
-                  className="hidden rounded-xl border-2 border-zamrud-gelap px-3 py-2 font-semibold text-zamrud-gelap sm:block sm:px-5"
+                  className="rounded-xl border-2 border-zamrud-gelap px-3 py-2 font-semibold text-zamrud-gelap sm:px-5"
                 >
                   Masuk
                 </button>
@@ -174,9 +178,9 @@ export function HalamanDepan({
         </div>
       </header>
 
-      <main id="beranda" className="mx-auto w-full max-w-6xl px-4">
+      <main id="beranda" className="mx-auto w-full max-w-6xl scroll-mt-32 px-4 sm:scroll-mt-24">
         {/* Hero */}
-        <section className="grid items-center gap-8 py-10 lg:grid-cols-2 lg:py-14">
+        <section className="grid items-center gap-8 pt-12 pb-10 lg:grid-cols-2 lg:py-16">
           <div>
             <h1 className="text-4xl leading-tight font-extrabold tracking-tight sm:text-5xl">
               Buku Tamu Digital untuk Setiap Acara Keluarga
@@ -221,7 +225,7 @@ export function HalamanDepan({
           </div>
 
           {/* Kartu contoh hasil pindai, meniru panel pada mockup website. */}
-          <div id="contoh" className="rounded-3xl bg-zamrud-lembut/50 p-5 sm:p-8">
+          <div id="contoh" className="scroll-mt-32 rounded-3xl bg-zamrud-lembut/50 p-5 sm:scroll-mt-24 sm:p-8">
             <div className="mx-auto max-w-sm rounded-2xl border border-garis bg-lembar p-5 shadow-lg">
               <div className="flex flex-col items-center gap-2 rounded-xl bg-zamrud-lembut/60 px-4 py-5">
                 <Camera className="h-9 w-9 text-zamrud-gelap" />
@@ -261,7 +265,7 @@ export function HalamanDepan({
         </section>
 
         {/* Fitur */}
-        <section id="fitur" className="scroll-mt-24 py-8">
+        <section id="fitur" className="scroll-mt-32 py-8 sm:scroll-mt-24">
           <h2 className="text-center text-2xl font-extrabold tracking-tight sm:text-3xl">
             Fitur Utama untuk Mengelola Buku Tamu Lebih Mudah
           </h2>
@@ -282,7 +286,7 @@ export function HalamanDepan({
         </section>
 
         {/* Harga */}
-        <section id="harga" className="scroll-mt-24 py-8">
+        <section id="harga" className="scroll-mt-32 py-8 sm:scroll-mt-24">
           <h2 className="text-center text-2xl font-extrabold tracking-tight sm:text-3xl">
             Harga — Mulai Gratis, Berbayar Bila Perlu
           </h2>
@@ -348,7 +352,7 @@ export function HalamanDepan({
         </section>
 
         {/* Bantuan */}
-        <section id="bantuan" className="scroll-mt-24 py-8">
+        <section id="bantuan" className="scroll-mt-32 py-8 sm:scroll-mt-24">
           <h2 className="text-center text-2xl font-extrabold tracking-tight sm:text-3xl">
             Bantuan
           </h2>
@@ -396,7 +400,7 @@ export function HalamanDepan({
 
         {/* Pertanyaan yang sering ditanyakan — jawaban dari copy yang
             sudah ada di halaman ini dan di dalam aplikasi. */}
-        <section id="faq" className="scroll-mt-24 py-8">
+        <section id="faq" className="scroll-mt-32 py-8 sm:scroll-mt-24">
           <h2 className="text-center text-2xl font-extrabold tracking-tight sm:text-3xl">
             Pertanyaan yang Sering Ditanyakan
           </h2>

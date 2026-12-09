@@ -482,7 +482,7 @@ export function HalamanAkun({
                 aria-label="Kode undangan acara"
                 value={kode}
                 onChange={(e) => setKode(e.target.value.toUpperCase())}
-                placeholder="mis. K7QX2M9ABCD3"
+                placeholder="mis. K7QX2M9"
                 className="min-w-0 flex-1 rounded-md border border-garis bg-lembar px-3 py-2 uppercase"
               />
               <button

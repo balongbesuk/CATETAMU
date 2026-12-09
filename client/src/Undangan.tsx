@@ -1320,7 +1320,7 @@ export function SeksiUndanganDigital({ acaraId }: { acaraId: number }) {
     >
       <h3 className="font-serif text-lg font-bold">Undangan Digital</h3>
       <p className="mt-1 text-sm text-redup leading-relaxed">
-        Buat undangan dari template pemilik server, bagikan tautannya lewat
+        Buat undangan dari template pilihan, bagikan tautannya lewat
         WhatsApp, dan terima konfirmasi kehadiran (RSVP) dari tamu — tamu
         membuka undangan dan menjawab <strong>tanpa login</strong> dan
         tanpa akun CATETAMU. Setelah acara, tamu undangan dapat ditautkan

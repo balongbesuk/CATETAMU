@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-09 — Perbaikan UX & Tampilan Klien (Desktop & Ponsel)
+- **Halaman Depan ([Beranda.tsx](client/src/Beranda.tsx))**: Latar header lengket dibuat solid, jarak atas hero diperbesar, `scroll-margin-top` disesuaikan untuk header ponsel 2 baris, tombol `Masuk` ditampilkan di ponsel, dan klik `Beranda` menggulir ke atas penuh (`top: 0`).
+- **Navigasi & Fokus ([App.tsx](client/src/App.tsx), [theme.css](client/src/theme.css))**: Posisi scroll di-reset saat berpindah antara halaman depan dan formulir masuk/daftar; outline fokus non-keyboard disembunyikan (`:focus:not(:focus-visible)`).
+- **Detail Acara & Modal ([Acara.tsx](client/src/Acara.tsx), [ScanFlow.tsx](client/src/ScanFlow.tsx))**: `Daftar Tamu` dipindah ke atas `Undang Anggota` / `Undangan Digital`, `Ubah Acara` dibuka sebagai modal, tombol tutup ganda pada modal `Pindai Foto` & `Tambah Data Manual` dihapus, tombol aksi utama ponsel tetap 1 baris, dan query acara yang dihapus dibersihkan agar tidak memicu refetch `400`.
+- **Dashboard, Copy & Placeholder ([App.tsx](client/src/App.tsx), [Akun.tsx](client/src/Akun.tsx), [Pengaturan.tsx](client/src/Pengaturan.tsx), [Undangan.tsx](client/src/Undangan.tsx))**: Duplikat tombol aksi di kartu `Daftar Tamu` dihapus, tombol `+ Acara Baru` ditambahkan pada kondisi 0 acara, placeholder pencarian/kode undangan/nominal dirapikan agar tidak terpotong di 390px, dan istilah teknis internal (`template pemilik server`, `API key OCR`) dibersihkan.
+
 ## 2026-12-09 — Audit Keamanan, Atomisitas, Performa, dan Modularisasi Server
 
 ### Perbaikan Keamanan & Integritas Data

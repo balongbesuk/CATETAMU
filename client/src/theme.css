@@ -143,6 +143,9 @@
   button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
     min-height: 2.75rem;
   }
+  *:focus:not(:focus-visible) {
+    outline: none;
+  }
   body {
     background: var(--bg);
     color: var(--text);

@@ -509,23 +509,6 @@ export function ScanFlow({
         <h3 className="font-serif text-xl font-bold">
           {membukaDraf ? "Lanjutkan Draf Scan" : "Pindai Foto Buku Tamu"}
         </h3>
-        {/* Saat pratinjau, tombol tutup pindah ke baris aksi sticky di
-            bawah (selalu terlihat tanpa menggulung) — di sini
-            disembunyikan supaya tidak ganda. */}
-        {fase !== "pratinjau" && (
-          <button
-            type="button"
-            onClick={tutup}
-            disabled={simpanDrafMutation.isPending}
-            className="rounded-lg border border-garis px-4 py-2.5 text-sm disabled:opacity-50"
-          >
-            {fase === "pratinjau"
-              ? simpanDrafMutation.isPending
-                ? "Menyimpan draf…"
-                : "Simpan draf & tutup"
-              : "Tutup"}
-          </button>
-        )}
       </div>
 
       {membukaDraf && drafQuery.error && (

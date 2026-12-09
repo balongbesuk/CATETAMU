@@ -246,9 +246,8 @@ function PopupPanel({
       aria-modal="true"
       aria-label={label}
     >
-      <button
-        type="button"
-        aria-label="Tutup"
+      <div
+        aria-hidden="true"
         onClick={onTutup}
         className="absolute inset-0 bg-black/40"
       />
@@ -599,7 +598,7 @@ function FormulirManual({
               setNominalTeks(berikut);
               onUbahNilai({ nama, alamat, nominalTeks: berikut });
             }}
-            placeholder="100.000"
+            placeholder="50.000"
             className="mt-1 w-full rounded-md border border-garis bg-lembar px-3 py-2"
           />
         </label>
@@ -710,8 +709,13 @@ export function DetailAcara({
   const hapusAcara = useMutation({
     mutationFn: (id: number) => api.deleteEvent({ id }),
     onSuccess: () => {
-      void queryClient.invalidateQueries();
       onKembali();
+      queryClient.removeQueries({
+        predicate: (q) => q.queryKey.includes(acaraId),
+      });
+      void queryClient.invalidateQueries({
+        predicate: (q) => !q.queryKey.includes(acaraId),
+      });
     },
   });
   const ekspor = useMutation({
@@ -810,7 +814,7 @@ export function DetailAcara({
             setTampilManual(false);
             setTampilScan(true);
           }}
-          className="flex-1 rounded-lg bg-zamrud-gelap px-4 py-3 font-semibold text-di-atas-aksen"
+          className="min-w-[calc(50%-0.25rem)] flex-1 rounded-lg bg-zamrud-gelap px-4 py-3 font-semibold whitespace-nowrap text-di-atas-aksen"
         >
           Pindai Foto
         </button>
@@ -820,7 +824,7 @@ export function DetailAcara({
             setTampilScan(false);
             setTampilManual(true);
           }}
-          className="flex-1 rounded-lg border-2 border-zamrud-gelap px-4 py-3 font-semibold text-zamrud-gelap"
+          className="min-w-[calc(50%-0.25rem)] flex-1 rounded-lg border-2 border-zamrud-gelap px-4 py-3 font-semibold whitespace-nowrap text-zamrud-gelap"
         >
           Tambah Manual
         </button>
@@ -883,50 +887,6 @@ export function DetailAcara({
         </p>
       )}
 
-      {peran !== "anggota" && <SeksiUndanganAcara acaraId={acaraId} />}
-
-      {peran !== "anggota" && <SeksiUndanganDigital acaraId={acaraId} />}
-
-      {tampilUbahAcara && (
-        <div id="panel-ubah-acara" className="mt-4 scroll-mt-20">
-          <FormulirAcara
-            awal={{
-              id: acara.id,
-              nama: acara.nama,
-              jenis: acara.jenis,
-              tanggal: acara.tanggal,
-              lokasi: acara.lokasi,
-              catatan: acara.catatan,
-            }}
-            onSelesai={() => {
-              setTampilUbahAcara(false);
-              segarkan();
-              void queryClient.invalidateQueries();
-            }}
-            onBatal={() => setTampilUbahAcara(false)}
-          />
-          <div className="mt-3">
-            {yakinHapusAcara ? (
-              <button
-                type="button"
-                onClick={() => hapusAcara.mutate(acaraId)}
-                className="rounded-lg border border-bahaya px-4 py-2 font-semibold text-bahaya"
-              >
-                Yakin hapus acara ini beserta seluruh catatannya?
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setYakinHapusAcara(true)}
-                className="rounded-lg px-4 py-2 text-sm text-bahaya"
-              >
-                Hapus acara ini
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
       {drafScan.length > 0 && (
         <section
           aria-label="Draf scan belum dikonfirmasi"
@@ -960,6 +920,73 @@ export function DetailAcara({
             ))}
           </ul>
         </section>
+      )}
+
+      <section aria-label="Daftar tamu" className="mt-6">
+        <h3 className="font-serif text-xl font-bold">
+          Daftar Tamu ({catatan.length})
+        </h3>
+        {catatan.length === 0 ? (
+          <p className="mt-2 text-redup">
+            Belum ada catatan tamu pada acara ini. Pindai foto buku tamu atau
+            tambah data manual untuk mulai mencatat.
+          </p>
+        ) : (
+          <ul className="mt-1 divide-y divide-garis">
+            {catatan.map((c) => (
+              <BarisCatatan key={c.id} catatan={c} onUbah={segarkan} />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {peran !== "anggota" && <SeksiUndanganAcara acaraId={acaraId} />}
+
+      {peran !== "anggota" && <SeksiUndanganDigital acaraId={acaraId} />}
+
+      {tampilUbahAcara && (
+        <PopupPanel
+          label="Ubah Acara"
+          onTutup={() => setTampilUbahAcara(false)}
+        >
+          <div id="panel-ubah-acara" className="scroll-mt-20">
+            <FormulirAcara
+              awal={{
+                id: acara.id,
+                nama: acara.nama,
+                jenis: acara.jenis,
+                tanggal: acara.tanggal,
+                lokasi: acara.lokasi,
+                catatan: acara.catatan,
+              }}
+              onSelesai={() => {
+                setTampilUbahAcara(false);
+                segarkan();
+                void queryClient.invalidateQueries();
+              }}
+              onBatal={() => setTampilUbahAcara(false)}
+            />
+            <div className="mt-3">
+              {yakinHapusAcara ? (
+                <button
+                  type="button"
+                  onClick={() => hapusAcara.mutate(acaraId)}
+                  className="rounded-lg border border-bahaya px-4 py-2 font-semibold text-bahaya"
+                >
+                  Yakin hapus acara ini beserta seluruh catatannya?
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setYakinHapusAcara(true)}
+                  className="rounded-lg px-4 py-2 text-sm text-bahaya"
+                >
+                  Hapus acara ini
+                </button>
+              )}
+            </div>
+          </div>
+        </PopupPanel>
       )}
 
       {tampilScan && (
@@ -1005,24 +1032,6 @@ export function DetailAcara({
           />
         </PopupPanel>
       )}
-
-      <section aria-label="Daftar tamu" className="mt-6">
-        <h3 className="font-serif text-xl font-bold">
-          Daftar Tamu ({catatan.length})
-        </h3>
-        {catatan.length === 0 ? (
-          <p className="mt-2 text-redup">
-            Belum ada catatan tamu pada acara ini. Pindai foto buku tamu atau
-            tambah data manual untuk mulai mencatat.
-          </p>
-        ) : (
-          <ul className="mt-1 divide-y divide-garis">
-            {catatan.map((c) => (
-              <BarisCatatan key={c.id} catatan={c} onUbah={segarkan} />
-            ))}
-          </ul>
-        )}
-      </section>
     </div>
   );
 }

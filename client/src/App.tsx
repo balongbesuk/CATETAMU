@@ -294,7 +294,7 @@ function Dashboard({
           {...FIELDS.searchGuests.query}
           value={kata}
           onChange={(e) => setKata(e.target.value)}
-          placeholder="Cari nama, alamat, atau nominal tamu…"
+          placeholder="Cari nama, alamat, atau nominal…"
           aria-label="Cari nama, alamat, atau nominal tamu"
           className="min-w-0 flex-1 rounded-xl border border-garis bg-lembar px-4 py-3 text-base shadow-sm"
         />
@@ -480,10 +480,19 @@ function Dashboard({
               </div>
             </div>
           ) : (
-            <p className="mt-3 text-redup">
-              Belum ada acara. Buat acara pertamamu — misalnya khitanan atau
-              pernikahan — lalu pindai buku tamunya halaman demi halaman.
-            </p>
+            <div className="mt-3">
+              <p className="text-redup">
+                Belum ada acara. Buat acara pertamamu — misalnya khitanan atau
+                pernikahan — lalu pindai buku tamunya halaman demi halaman.
+              </p>
+              <button
+                type="button"
+                onClick={onBuatAcara}
+                className="mt-4 rounded-xl bg-zamrud-gelap px-4 py-2.5 font-semibold text-di-atas-aksen"
+              >
+                + Acara Baru
+              </button>
+            </div>
           )}
         </section>
 
@@ -499,30 +508,6 @@ function Dashboard({
               <p className="text-sm text-redup">
                 Manajemen data tamu dan donasi — catatan terbaru
               </p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  acaraUtama
-                    ? onAksiCepat(acaraUtama.id, "scan")
-                    : onAksiCepatTanpaAcara("scan")
-                }
-                className="flex items-center gap-1.5 rounded-lg border-2 border-zamrud-gelap px-3 py-1.5 text-sm font-semibold text-zamrud-gelap"
-              >
-                <ScanLine className="h-4 w-4" /> Pindai Foto
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  acaraUtama
-                    ? onAksiCepat(acaraUtama.id, "manual")
-                    : onAksiCepatTanpaAcara("manual")
-                }
-                className="flex items-center gap-1.5 rounded-lg bg-zamrud-gelap px-3 py-1.5 text-sm font-semibold text-di-atas-aksen"
-              >
-                <PenLine className="h-4 w-4" /> Tambah Manual
-              </button>
             </div>
           </div>
           {d.tamuTerbaru.length === 0 ? (
@@ -912,6 +897,10 @@ export function App() {
   useEffect(() => {
     if (gerbang === "tanpa-sesi" && pesanSesi) setTampilan("masuk");
   }, [gerbang, pesanSesi]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [tampilan]);
 
   const dashSamping = useQuery({
     queryKey: ["dashboard"],
