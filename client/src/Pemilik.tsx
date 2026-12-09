@@ -468,7 +468,9 @@ function BatalkanPaket() {
       </p>
       {data.isPending && <p role="status" className="mt-2 text-sm">Memuat langganan aktif…</p>}
       {data.data && data.data.langganan.length === 0 && (
-        <p className="mt-2 text-sm text-redup">Tidak ada paket yang sedang aktif.</p>
+        <p className="mt-3 rounded-lg border border-garis bg-lembar p-3 text-sm text-redup">
+          Tidak ada paket yang sedang aktif.
+        </p>
       )}
       <div className="mt-3 flex flex-col gap-3">
         {data.data?.langganan.map((l) => (
@@ -700,7 +702,9 @@ function PengumumanPemilik({
           </div>
         ))}
         {daftar.data && daftar.data.pengumuman.length === 0 && (
-          <p className="text-sm text-redup">Belum ada pengumuman.</p>
+          <p className="mt-3 rounded-lg border border-garis bg-lembar p-3 text-sm text-redup">
+            Belum ada pengumuman.
+          </p>
         )}
       </div>
     </div>
@@ -821,9 +825,13 @@ function LaporanPemilik({ onKePaket }: { onKePaket?: () => void }) {
           : ""}
         . Bulan tanpa pemasukan tetap ditampilkan dengan Rp 0.
       </p>
-      <div className="mt-2 flex flex-col gap-1">
-        {d.perBulan.map((b) => (
-          <div key={b.bulan} className="flex items-center gap-2 text-sm">
+      <div className="mt-2 rounded-lg border border-garis bg-lembar p-3">
+        <div className="flex flex-col">
+          {d.perBulan.map((b) => (
+            <div
+              key={b.bulan}
+              className="flex items-center gap-2 border-t border-garis py-2 text-sm first:border-t-0 first:pt-0 last:pb-0"
+            >
             <span className="w-28 shrink-0 sm:w-36">{b.label}</span>
             <span className="h-4 min-w-0 flex-1 rounded bg-paper">
               <span
@@ -838,46 +846,57 @@ function LaporanPemilik({ onKePaket }: { onKePaket?: () => void }) {
             </span>
           </div>
         ))}
+        </div>
       </div>
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div>
           <h5 className="font-semibold">Pemasukan per Paket</h5>
-          {d.perPaket.length === 0 ? (
-            <p className="mt-1 text-sm text-redup">
-              Belum ada pembayaran terverifikasi, jadi belum ada pemasukan
-              per paket. Begitu ada pembelian yang disetujui, rinciannya
-              muncul di sini.
-            </p>
-          ) : (
-            <ul className="mt-1 flex flex-col gap-1 text-sm">
-              {d.perPaket.map((p) => (
-                <li key={p.paketNama} className="flex justify-between gap-2">
-                  <span>
-                    {p.paketNama} · {p.jumlah} pembelian
-                  </span>
-                  <strong>{formatRupiah(p.total)}</strong>
-                </li>
-              ))}
-            </ul>
-          )}
+          <div className="mt-2 rounded-lg border border-garis bg-lembar p-3">
+            {d.perPaket.length === 0 ? (
+              <p className="text-sm text-redup">
+                Belum ada pembayaran terverifikasi, jadi belum ada pemasukan
+                per paket. Begitu ada pembelian yang disetujui, rinciannya
+                muncul di sini.
+              </p>
+            ) : (
+              <ul className="flex flex-col">
+                {d.perPaket.map((p) => (
+                  <li
+                    key={p.paketNama}
+                    className="flex justify-between gap-2 border-t border-garis py-2 text-sm first:border-t-0 first:pt-0 last:pb-0"
+                  >
+                    <span>
+                      {p.paketNama} · {p.jumlah} pembelian
+                    </span>
+                    <strong>{formatRupiah(p.total)}</strong>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <h5 className="mt-4 font-semibold">Paket Paling Laku (aktivasi)</h5>
-          {d.paketTerlaris.length === 0 ? (
-            <p className="mt-1 text-sm text-redup">
-              Belum ada aktivasi paket — belum ada langganan yang aktif.
-              Paket yang diaktifkan (termasuk pemberian manual) akan
-              diurutkan di sini.
-            </p>
-          ) : (
-            <ul className="mt-1 flex flex-col gap-1 text-sm">
-              {d.paketTerlaris.map((p) => (
-                <li key={p.paketNama} className="flex justify-between gap-2">
-                  <span>{p.paketNama}</span>
-                  <strong>{p.jumlahAktivasi} aktivasi</strong>
-                </li>
-              ))}
-            </ul>
-          )}
+          <div className="mt-2 rounded-lg border border-garis bg-lembar p-3">
+            {d.paketTerlaris.length === 0 ? (
+              <p className="text-sm text-redup">
+                Belum ada aktivasi paket — belum ada langganan yang aktif.
+                Paket yang diaktifkan (termasuk pemberian manual) akan
+                diurutkan di sini.
+              </p>
+            ) : (
+              <ul className="flex flex-col">
+                {d.paketTerlaris.map((p) => (
+                  <li
+                    key={p.paketNama}
+                    className="flex justify-between gap-2 border-t border-garis py-2 text-sm first:border-t-0 first:pt-0 last:pb-0"
+                  >
+                    <span>{p.paketNama}</span>
+                    <strong>{p.jumlahAktivasi} aktivasi</strong>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
         <div>
           <h5 className="font-semibold">Keluarga Aktif &amp; Baru per Bulan</h5>
@@ -886,16 +905,21 @@ function LaporanPemilik({ onKePaket }: { onKePaket?: () => void }) {
             memindai di bulan itu. Baru = keluarga yang terdaftar di bulan
             itu.
           </p>
-          <ul className="mt-1 flex flex-col gap-1 text-sm">
-            {d.perBulan.map((b) => (
-              <li key={b.bulan} className="flex justify-between gap-2">
-                <span>{b.label}</span>
-                <span>
-                  {b.keluargaAktif} aktif · {b.keluargaBaru} baru
-                </span>
-              </li>
-            ))}
-          </ul>
+          <div className="mt-2 rounded-lg border border-garis bg-lembar p-3">
+            <ul className="flex flex-col">
+              {d.perBulan.map((b) => (
+                <li
+                  key={b.bulan}
+                  className="flex justify-between gap-2 border-t border-garis py-2 text-sm first:border-t-0 first:pt-0 last:pb-0"
+                >
+                  <span>{b.label}</span>
+                  <span>
+                    {b.keluargaAktif} aktif · {b.keluargaBaru} baru
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       </div>
     </div>
@@ -938,7 +962,7 @@ function AntreanVerifikasiPembayaran() {
         <PesanGagal pesan="Antrean permohonan belum dapat dimuat. Coba lagi." />
       )}
       {permintaanQ.data && antrean.length === 0 && (
-        <p className="mt-2 text-sm text-redup">
+        <p className="mt-3 rounded-lg border border-garis bg-lembar p-3 text-sm text-redup">
           Tidak ada permohonan yang menunggu verifikasi.
         </p>
       )}

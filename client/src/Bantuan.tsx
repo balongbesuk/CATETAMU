@@ -311,7 +311,7 @@ export function DaftarTiket({
   }
   if (tiketQ.data.tiket.length === 0) {
     return (
-      <p className="text-sm text-redup">
+      <p className="rounded-lg border border-garis bg-lembar p-3 text-sm text-redup">
         {untukPemilik
           ? "Belum ada tiket bantuan yang masuk."
           : "Belum ada tiket bantuan. Buat tiket baru di bawah bila ada yang perlu dibantu."}

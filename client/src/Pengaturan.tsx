@@ -662,13 +662,14 @@ export function AturPaketPemilik() {
             </label>
             <label className="block text-sm">
               Keterangan
-              <input
+              <textarea
                 {...FIELDS.updatePlanSettings.paket.keterangan}
                 aria-label={`Keterangan paket ${p.nama}`}
                 value={p.keterangan}
                 onChange={(e) =>
                   ubahPaket(idx, { keterangan: e.target.value })
                 }
+                rows={2}
                 className="mt-1 w-full rounded-md border border-garis bg-lembar px-2 py-2"
               />
             </label>
@@ -1133,15 +1134,6 @@ export function HalamanPengaturan({
           ))}
         </div>
       </section>
-
-      {/* Seksi kunci OCR sengaja tidak ditampilkan di sini: saveApiKey
-          hanya boleh dipanggil pemilik, jadi form ini selalu 403 untuk
-          keluarga. Key OCR diatur oleh pemilik aplikasi (Panel Pemilik →
-          Kunci API OCR Server). */}
-      <p className="mt-6 text-sm text-redup">
-        API key OCR diatur oleh pemilik aplikasi — kamu tidak perlu mengisi
-        apa pun di sini.
-      </p>
 
       <SeksiBantuanPengguna />
     </div>

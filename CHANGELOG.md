@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-09 — Rapikan Halaman Panel Pemilik yang "Tidak Punya Rumah"
+- **Laporan Pemilik ([Pemilik.tsx](client/src/Pemilik.tsx))**: Bagian bawah laporan yang tadinya daftar teks polos kini tinggal dalam kartu berbingkai seperti bagian atasnya — "Pemasukan per Bulan" (baris grafik), "Pemasukan per Paket", "Paket Paling Laku", dan "Keluarga Aktif & Baru per Bulan" masing-masing dalam kartu dengan baris dipisah garis.
+- **Status Kosong ([Pemilik.tsx](client/src/Pemilik.tsx), [Bantuan.tsx](client/src/Bantuan.tsx))**: Pesan kosong di Permohonan Langganan, Batalkan Paket, Pengumuman, dan Bantuan/Dukungan kini dalam kartu berbingkai, bukan lagi teks polos yang mengambang.
+- **Keterangan Paket ([Pengaturan.tsx](client/src/Pengaturan.tsx))**: Kolom Keterangan di Paket & Harga diubah dari input satu baris (teks panjang terpotong) menjadi textarea 2 baris.
+
 ## 2026-12-09 — Rapikan Log Tindakan Pemilik & Kolom Alasan
 - **Catatan Tindakan Pemilik ([Pemilik.tsx](client/src/Pemilik.tsx))**: Log yang tadinya baris teks polos tanpa wadah kini tinggal dalam kartu berbingkai seperti kartu keluarga — tiap entri jadi baris rapi dengan tanggal sendiri, nama tindakan tebal, dan rincian di bawahnya. Kode tindakan (`hapus_keluarga`, dsb.) ditampilkan sebagai label yang bisa dibaca.
 - **Kolom Alasan ([Pemilik.tsx](client/src/Pemilik.tsx))**: Kolom Alasan kini selebar kartu di baris sendiri, tombol-tombol tindakan di baris bawahnya — sebelumnya kolomnya kejepit satu kata per baris di lebar ~1000px karena berbagi baris dengan tombol.
