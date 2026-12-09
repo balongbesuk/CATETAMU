@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-09 — Tombol Tema di Sheet "Lainnya" Kini Selebar Baris
+- **Tombol Tema ([components.tsx](client/src/components.tsx))**: Tombol "Tampilan gelap/terang" di sheet Menu Lainnya tadinya hanya selebar ikon + teks (173px dari baris 358px di HP 390px), sehingga ketukan di sisi kanan baris tidak merespons — harus menekan dekat teks. Kini tombol `w-full min-h-11` sehingga seluruh baris bisa diketuk; perbaikan yang sama berlaku di sidebar desktop.
+
 ## 2026-12-09 — Rapikan Halaman Panel Pemilik yang "Tidak Punya Rumah"
 - **Laporan Pemilik ([Pemilik.tsx](client/src/Pemilik.tsx))**: Bagian bawah laporan yang tadinya daftar teks polos kini tinggal dalam kartu berbingkai seperti bagian atasnya — "Pemasukan per Bulan" (baris grafik), "Pemasukan per Paket", "Paket Paling Laku", dan "Keluarga Aktif & Baru per Bulan" masing-masing dalam kartu dengan baris dipisah garis.
 - **Status Kosong ([Pemilik.tsx](client/src/Pemilik.tsx), [Bantuan.tsx](client/src/Bantuan.tsx))**: Pesan kosong di Permohonan Langganan, Batalkan Paket, Pengumuman, dan Bantuan/Dukungan kini dalam kartu berbingkai, bukan lagi teks polos yang mengambang.

@@ -258,7 +258,7 @@ export function TombolTema({
           ? "flex shrink-0 items-center justify-center rounded-lg px-2.5 py-2 text-tinta hover:bg-paper"
           : ringkas
             ? "flex items-center justify-center rounded-lg px-3 py-2 text-sm font-semibold text-tinta hover:bg-paper"
-            : "flex items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium text-tinta hover:bg-paper"
+            : "flex w-full min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-left font-medium text-tinta hover:bg-paper"
       }
     >
       {tema === "gelap" ? (
