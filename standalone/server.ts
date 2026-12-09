@@ -588,24 +588,42 @@ async function tanganiRingkasanDashboard(
     .reduce((a, b) => a + (b.nominal ?? 0), 0);
 
   const namaKeluarga = new Map(semuaKeluarga.map((k) => [k.id, k.nama]));
+  const catatanPerAcara = new Map<number, { jumlah: number; total: number }>();
+  for (const c of semuaCatatan) {
+    const cur = catatanPerAcara.get(c.acaraId) ?? { jumlah: 0, total: 0 };
+    cur.jumlah += 1;
+    cur.total += c.nominal;
+    catatanPerAcara.set(c.acaraId, cur);
+  }
+  const tamuPerAcara = new Map<number, { total: number; hadir: number; belum: number }>();
+  for (const t of semuaTamuUndangan) {
+    const cur = tamuPerAcara.get(t.acaraId) ?? { total: 0, hadir: 0, belum: 0 };
+    cur.total += 1;
+    if (t.rsvpStatus === "hadir") cur.hadir += 1;
+    else if (t.rsvpStatus === "belum") cur.belum += 1;
+    tamuPerAcara.set(t.acaraId, cur);
+  }
+  const undanganAktifSet = new Set(
+    semuaUndangan.filter((u) => u.aktif).map((u) => u.acaraId),
+  );
   const daftarAcara = [...semuaAcara]
     .sort((a, b) =>
       a.tanggal === b.tanggal ? b.id - a.id : a.tanggal < b.tanggal ? 1 : -1,
     )
     .map((a) => {
-      const catatanAcara = semuaCatatan.filter((c) => c.acaraId === a.id);
-      const tamuAcara = semuaTamuUndangan.filter((t) => t.acaraId === a.id);
+      const cat = catatanPerAcara.get(a.id);
+      const tamu = tamuPerAcara.get(a.id);
       return {
         nama: a.nama,
         tanggal: a.tanggal,
         jenis: a.jenis,
         keluarga: namaKeluarga.get(a.keluargaId) ?? "",
-        jumlahTamu: catatanAcara.length,
-        totalNominal: catatanAcara.reduce((s, c) => s + c.nominal, 0),
-        undanganAktif: semuaUndangan.some((u) => u.acaraId === a.id && u.aktif),
-        tamuUndangan: tamuAcara.length,
-        rsvpHadir: tamuAcara.filter((t) => t.rsvpStatus === "hadir").length,
-        rsvpBelum: tamuAcara.filter((t) => t.rsvpStatus === "belum").length,
+        jumlahTamu: cat?.jumlah ?? 0,
+        totalNominal: cat?.total ?? 0,
+        undanganAktif: undanganAktifSet.has(a.id),
+        tamuUndangan: tamu?.total ?? 0,
+        rsvpHadir: tamu?.hadir ?? 0,
+        rsvpBelum: tamu?.belum ?? 0,
       };
     });
 
@@ -648,6 +666,14 @@ async function tanganiRingkasanDashboard(
 }
 
 // ---------- Server ----------
+
+function dekodePath(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
 
 const server = createServer(async (req, res) => {
   try {
@@ -747,7 +773,11 @@ const server = createServer(async (req, res) => {
     }
 
     if ((req.method === "GET" || req.method === "HEAD") && path.startsWith("/files/")) {
-      const kunciBerkas = decodeURIComponent(path.slice("/files/".length));
+      const kunciBerkas = dekodePath(path.slice("/files/".length));
+      if (kunciBerkas === null) {
+        kirimJson(res, 400, { error: "URL tidak valid." });
+        return;
+      }
       const bagian = kunciBerkas
         .split("/")
         .filter((b) => b.length > 0 && b !== "." && b !== "..");
@@ -818,7 +848,12 @@ const server = createServer(async (req, res) => {
     }
 
     if (req.method === "GET" || req.method === "HEAD") {
-      const relatif = normalize(decodeURIComponent(path)).replace(/^[/\\]+/, "");
+      const mentah = dekodePath(path);
+      if (mentah === null) {
+        kirimJson(res, 400, { error: "URL tidak valid." });
+        return;
+      }
+      const relatif = normalize(mentah).replace(/^[/\\]+/, "");
       const jalur = join(DIR_PUBLIC, relatif);
       if (
         relatif &&

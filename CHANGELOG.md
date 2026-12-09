@@ -1,0 +1,22 @@
+# Changelog
+
+## 2026-12-09 — Audit Keamanan, Atomisitas, Performa, dan Modularisasi Server
+
+### Perbaikan Keamanan & Integritas Data
+- **Redaksi aksi publik (`getSettings`, `getAnnouncements`)**: Pemanggil anonim pada mode server publik tidak lagi menerima data `keluarga` bawaan (`scanTerpakai`, `langganan`, samaran kunci OCR, maupun pengumuman khusus keluarga/paket tertentu).
+- **Pencabutan sesi keluarga nonaktif (`setFamilyStatus`)**: Menonaktifkan keluarga kini langsung menghapus seluruh baris `sesi_pengguna` milik akun-akun keluarga tersebut.
+- **Konfirmasi & pemindaian atomik (`confirmScan`, `scanPhoto`)**:
+  - `confirmScan` mengklaim status `"draf"` secara atomik sebelum menyisipkan data tamu secara batch (mencegah duplikasi akibat ketukan ganda) dan memulihkan status bila gagal.
+  - `scanPhoto` mencatat baris `hasil_scan` sebelum memanggil OCR dan menghapusnya bila OCR gagal agar permintaan bersamaan tidak melewati batas kuota gratis.
+- **Persetujuan paket atomik (`approvePurchaseRequest`)**: Mengklaim status `"menunggu"` secara atomik sebelum mengaktifkan paket dan memulihkan status bila gagal.
+- **Pembersihan relasi undangan (`deleteEvent`, `deleteEntry`)**: `deleteEvent` kini ikut menghapus `tamu_undangan`, `undangan_digital`, dan foto sampulnya; `deleteEntry` mengosongkan `catatan_id` / `orang_id` pada `tamu_undangan` sebelum menghapus catatan/orang.
+
+### Performa & Keandalan
+- **Pencocokan kandidat scan (`denganKandidat`, `simpanBarisDraf`)**: `bangunRingkasanOrang` dipanggil sekali per pemindaian (bukan per baris), dan baris draf disimpan dalam satu batch `INSERT`.
+- **Ringkasan dashboard pemilik (`tanganiRingkasanDashboard`)**: Pengelompokan catatan tamu, tamu undangan, dan undangan aktif memakai `Map`/`Set` sekali jalan.
+- **Batas waktu OCR Datalab (`ocrDatalab`)**: Unggah awal dan polling kini berbagi satu anggaran waktu `timeoutMs` agar tidak melewati batas waktu proxy.
+- **Penanganan URL (`standalone/server.ts`)**: Karakter `%` tidak valid pada jalur `/files/` dan berkas statis kini mengembalikan `400` alih-alih `500`.
+
+### Struktur & Pengujian
+- **Modularisasi `server/src/actions.ts`**: Dipecah per domain ke [inti.ts](server/src/inti.ts), [aksi-tamu.ts](server/src/aksi-tamu.ts), [aksi-paket.ts](server/src/aksi-paket.ts), [aksi-akun.ts](server/src/aksi-akun.ts), [aksi-pemilik.ts](server/src/aksi-pemilik.ts), dan [aksi-undangan.ts](server/src/aksi-undangan.ts) tanpa mengubah antarmuka `Actions`.
+- **Tes integrasi (`standalone/actions.test.ts`)**: Menambahkan 5 tes `bun:test` dengan SQLite in-memory untuk jalur keamanan, atomisitas, dan pembersihan data.

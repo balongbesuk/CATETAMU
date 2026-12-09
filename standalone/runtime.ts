@@ -333,6 +333,7 @@ async function ocrDatalab(
   );
   form.append("page_schema", JSON.stringify(SKEMA_JSON_BARIS));
   form.append("extraction_mode", "balanced");
+  const batas = Date.now() + timeoutMs;
   let respons = await fetchDenganTimeout(
     dasar,
     {
@@ -386,7 +387,6 @@ async function ocrDatalab(
   // status "complete" atau "failed", maksimal timeoutMs sejak awal
   // (default 120 detik), jeda 2 detik. URL pemeriksaan disimpan di
   // variabel karena respons polling tidak mengulanginya.
-  const batas = Date.now() + timeoutMs;
   let urlCek = urlPemeriksaan(json);
   let status = statusDatalab(json);
   let jumlahPoll = 0;
