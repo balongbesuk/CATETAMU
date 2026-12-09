@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
@@ -222,7 +222,7 @@ export function KartuAcara({
 // panjang di-scroll di dalam popup, bukan halaman; tombol × di header
 // selalu terlihat. Tombol × / backdrop memanggil onTutup yang sama
 // dengan tombol Tutup di dalam isi.
-function PopupPanel({
+export function PopupPanel({
   label,
   onTutup,
   children,
@@ -231,42 +231,59 @@ function PopupPanel({
   onTutup: () => void;
   children: ReactNode;
 }) {
-  // Escape menutup popup — sama seperti tombol × dan backdrop.
+  const ref = useRef<HTMLDialogElement>(null);
+  const tekanLuar = useRef(false);
+
   useEffect(() => {
-    function saatTombol(e: KeyboardEvent) {
-      if (e.key === "Escape") onTutup();
-    }
-    window.addEventListener("keydown", saatTombol);
-    return () => window.removeEventListener("keydown", saatTombol);
-  }, [onTutup]);
+    const dlg = ref.current;
+    if (!dlg || dlg.open) return;
+    dlg.showModal();
+    return () => {
+      if (dlg.open) dlg.close();
+    };
+  }, []);
+
+  function diLuar(e: PointerEvent<HTMLDialogElement>): boolean {
+    const r = e.currentTarget.getBoundingClientRect();
+    return (
+      e.clientX < r.left ||
+      e.clientX > r.right ||
+      e.clientY < r.top ||
+      e.clientY > r.bottom
+    );
+  }
+
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={ref}
       aria-label={label}
+      onCancel={(e) => {
+        e.preventDefault();
+        onTutup();
+      }}
+      onPointerDown={(e) => {
+        tekanLuar.current = diLuar(e);
+      }}
+      onPointerUp={(e) => {
+        if (tekanLuar.current && diLuar(e)) onTutup();
+        tekanLuar.current = false;
+      }}
+      className="m-auto mt-auto mb-0 w-full max-w-3xl rounded-t-3xl border border-garis bg-lembar p-0 text-tinta shadow-lg sm:my-auto sm:rounded-2xl open:flex open:max-h-[92dvh] open:flex-col"
     >
-      <div
-        aria-hidden="true"
-        onClick={onTutup}
-        className="absolute inset-0 bg-black/40"
-      />
-      <div className="relative flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl border border-garis bg-lembar shadow-lg sm:rounded-2xl">
-        <div className="flex shrink-0 justify-end px-4 pt-4">
-          <button
-            type="button"
-            aria-label="Tutup"
-            onClick={onTutup}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-garis"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">
-          {children}
-        </div>
+      <div className="flex shrink-0 justify-end px-4 pt-4">
+        <button
+          type="button"
+          aria-label="Tutup"
+          onClick={onTutup}
+          className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-garis"
+        >
+          <X className="h-5 w-5" />
+        </button>
       </div>
-    </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">
+        {children}
+      </div>
+    </dialog>
   );
 }
 
@@ -554,6 +571,9 @@ function FormulirManual({
           Nama
           <input
             {...FIELDS.createEntry.nama}
+            id="manual-nama"
+            name="nama"
+            autoComplete="name"
             aria-label="Nama tamu"
             value={nama}
             onChange={(e) => {
@@ -572,6 +592,9 @@ function FormulirManual({
           Alamat
           <input
             {...FIELDS.createEntry.alamat}
+            id="manual-alamat"
+            name="alamat"
+            autoComplete="street-address"
             aria-label="Alamat tamu"
             value={alamat}
             onChange={(e) => {
@@ -590,6 +613,8 @@ function FormulirManual({
           Nominal (Rp){" "}
           <span className="text-redup">(kosong = Rp 50.000)</span>
           <input
+            id="manual-nominal"
+            name="nominal"
             inputMode="numeric"
             aria-label="Nominal Rupiah"
             value={nominalTeks}
@@ -800,8 +825,8 @@ export function DetailAcara({
             key={label}
             className="rounded-xl border border-garis bg-lembar p-3"
           >
-            <p className="text-xs tracking-wide text-redup uppercase">{label}</p>
-            <p className="mt-1 font-serif text-lg font-bold">{nilai}</p>
+            <p className="text-xs text-redup">{label}</p>
+            <p className="mt-1 font-serif text-lg font-bold tabular-nums">{nilai}</p>
           </div>
         ))}
       </div>

@@ -150,4 +150,12 @@
     background: var(--bg);
     color: var(--text);
   }
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
 }

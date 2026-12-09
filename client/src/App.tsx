@@ -39,7 +39,7 @@ import {
   simpanSudahMasuk,
   simpanTokenSesi,
 } from "./api";
-import { DetailAcara, FormulirAcara, KartuAcara } from "./Acara";
+import { DetailAcara, FormulirAcara, KartuAcara, PopupPanel } from "./Acara";
 import { BannerPengumuman, HalamanAkun, NotifikasiUndangan } from "./Akun";
 import { HalamanDepan, HalamanMasuk } from "./Beranda";
 import { HalamanCari, HalamanRangkuman } from "./CariRangkuman";
@@ -274,7 +274,7 @@ function Dashboard({
     <div>
       <BannerPengumuman />
       <NotifikasiUndangan />
-      <h1 className="font-serif text-3xl font-extrabold tracking-tight sm:text-4xl">
+      <h1 className="font-serif text-3xl font-bold tracking-tight sm:text-4xl">
         Dashboard
       </h1>
       <p className="mt-1 text-redup">
@@ -294,6 +294,8 @@ function Dashboard({
           {...FIELDS.searchGuests.query}
           value={kata}
           onChange={(e) => setKata(e.target.value)}
+          id="dashboard-cari"
+          name="q"
           placeholder="Cari nama, alamat, atau nominal…"
           aria-label="Cari nama, alamat, atau nominal tamu"
           className="min-w-0 flex-1 rounded-xl border border-garis bg-lembar px-4 py-3 text-base shadow-sm"
@@ -359,7 +361,7 @@ function Dashboard({
               {k.ikon}
             </span>
             <p className="mt-2 text-sm text-redup">{k.label}</p>
-            <p className="mt-0.5 text-xl font-extrabold tracking-tight">
+            <p className="mt-0.5 text-xl font-bold tracking-tight tabular-nums">
               {k.nilai}
             </p>
             {k.chip && (
@@ -423,7 +425,7 @@ function Dashboard({
           className="rounded-2xl border border-garis border-l-4 border-l-zamrud-gelap bg-lembar p-5 shadow-sm lg:col-span-2"
         >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-serif text-xl font-extrabold tracking-tight">
+            <h2 className="font-serif text-xl font-bold tracking-tight">
               Acara Terdekat
             </h2>
             {acaraUtama && sisaUtama && (
@@ -458,13 +460,13 @@ function Dashboard({
               <div className="mt-4 grid grid-cols-2 gap-3">
                 <div>
                   <p className="text-sm text-redup">Total Tamu</p>
-                  <p className="text-lg font-extrabold text-zamrud-gelap">
+                  <p className="text-lg font-bold text-zamrud-gelap tabular-nums">
                     {acaraUtama.jumlahTamu} Tamu
                   </p>
                 </div>
                 <div>
                   <p className="text-sm text-redup">Total Nominal</p>
-                  <p className="text-lg font-extrabold text-zamrud-gelap">
+                  <p className="text-lg font-bold text-zamrud-gelap tabular-nums">
                     {formatRupiah(acaraUtama.totalNominal)}
                   </p>
                 </div>
@@ -502,7 +504,7 @@ function Dashboard({
         >
           <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-3">
             <div>
-              <h2 className="font-serif text-xl font-extrabold tracking-tight">
+              <h2 className="font-serif text-xl font-bold tracking-tight">
                 Daftar Tamu
               </h2>
               <p className="text-sm text-redup">
@@ -549,7 +551,7 @@ function Dashboard({
                       <span className="hidden truncate text-sm sm:block">
                         {t.alamat}
                       </span>
-                      <span className="font-extrabold whitespace-nowrap">
+                      <span className="font-bold whitespace-nowrap tabular-nums">
                         {formatRupiah(t.nominal)}
                       </span>
                     </button>
@@ -1640,19 +1642,11 @@ export function App() {
           tidak di-disable supaya pengguna baru tidak bingung menekan
           tombol yang diam-diam tidak bereaksi. */}
       {!modePemilik && peringatanAcara !== null && (
-        <div
-          className="fixed inset-0 z-40 flex items-end justify-center p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:items-center"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Belum ada acara"
+        <PopupPanel
+          label="Belum ada acara"
+          onTutup={() => setPeringatanAcara(null)}
         >
-          <button
-            type="button"
-            aria-label="Tutup"
-            onClick={() => setPeringatanAcara(null)}
-            className="absolute inset-0 bg-black/40"
-          />
-          <div className="relative w-full max-w-md rounded-2xl border border-garis bg-lembar p-5 shadow-lg">
+          <div className="mx-auto max-w-md pb-2">
             <h2 className="font-serif text-xl font-bold">Belum ada acara</h2>
             <p className="mt-2 text-sm leading-relaxed text-redup">
               {peringatanAcara === "scan"
@@ -1679,7 +1673,7 @@ export function App() {
               </button>
             </div>
           </div>
-        </div>
+        </PopupPanel>
       )}
     </div>
   );

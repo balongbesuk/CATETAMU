@@ -182,7 +182,7 @@ export function HalamanDepan({
         {/* Hero */}
         <section className="grid items-center gap-8 pt-12 pb-10 lg:grid-cols-2 lg:py-16">
           <div>
-            <h1 className="text-4xl leading-tight font-extrabold tracking-tight sm:text-5xl">
+            <h1 className="text-4xl leading-tight font-bold tracking-tight sm:text-5xl">
               Buku Tamu Digital untuk Setiap Acara Keluarga
             </h1>
             <p className="mt-4 max-w-xl text-lg leading-relaxed text-redup">
@@ -266,7 +266,7 @@ export function HalamanDepan({
 
         {/* Fitur */}
         <section id="fitur" className="scroll-mt-32 py-8 sm:scroll-mt-24">
-          <h2 className="text-center text-2xl font-extrabold tracking-tight sm:text-3xl">
+          <h2 className="text-center text-2xl font-bold tracking-tight sm:text-3xl">
             Fitur Utama untuk Mengelola Buku Tamu Lebih Mudah
           </h2>
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -287,7 +287,7 @@ export function HalamanDepan({
 
         {/* Harga */}
         <section id="harga" className="scroll-mt-32 py-8 sm:scroll-mt-24">
-          <h2 className="text-center text-2xl font-extrabold tracking-tight sm:text-3xl">
+          <h2 className="text-center text-2xl font-bold tracking-tight sm:text-3xl">
             Harga — Mulai Gratis, Berbayar Bila Perlu
           </h2>
           <p className="mx-auto mt-2 max-w-2xl text-center leading-relaxed text-redup">
@@ -299,7 +299,7 @@ export function HalamanDepan({
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <article className="flex flex-col rounded-2xl border-2 border-zamrud-gelap bg-lembar p-5 shadow-sm">
               <h3 className="text-lg font-bold">Gratis</h3>
-              <p className="mt-2 font-serif text-3xl font-extrabold">Rp 0</p>
+              <p className="mt-2 font-serif text-3xl font-bold tabular-nums">Rp 0</p>
               <p className="mt-2 flex-1 text-sm leading-relaxed text-redup">
                 {batas.toLocaleString("id-ID")} halaman pindai pertama, tambah
                 manual, cari tamu, rangkuman, dan ekspor — tanpa batas waktu.
@@ -319,7 +319,7 @@ export function HalamanDepan({
               >
                 <h3 className="text-lg font-bold">{p.nama}</h3>
                 {p.harga !== null ? (
-                  <p className="mt-2 font-serif text-3xl font-extrabold">
+                  <p className="mt-2 font-serif text-3xl font-bold tabular-nums">
                     {formatRupiah(p.harga)}
                   </p>
                 ) : (
@@ -353,7 +353,7 @@ export function HalamanDepan({
 
         {/* Bantuan */}
         <section id="bantuan" className="scroll-mt-32 py-8 sm:scroll-mt-24">
-          <h2 className="text-center text-2xl font-extrabold tracking-tight sm:text-3xl">
+          <h2 className="text-center text-2xl font-bold tracking-tight sm:text-3xl">
             Bantuan
           </h2>
           <div className="mx-auto mt-6 grid max-w-4xl gap-4 sm:grid-cols-3">
@@ -401,7 +401,7 @@ export function HalamanDepan({
         {/* Pertanyaan yang sering ditanyakan — jawaban dari copy yang
             sudah ada di halaman ini dan di dalam aplikasi. */}
         <section id="faq" className="scroll-mt-32 py-8 sm:scroll-mt-24">
-          <h2 className="text-center text-2xl font-extrabold tracking-tight sm:text-3xl">
+          <h2 className="text-center text-2xl font-bold tracking-tight sm:text-3xl">
             Pertanyaan yang Sering Ditanyakan
           </h2>
           <div className="mx-auto mt-6 flex max-w-3xl flex-col gap-3">
@@ -594,7 +594,7 @@ export function HalamanMasuk({
 
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 pb-16">
         <div className="rounded-3xl border border-garis bg-lembar p-6 shadow-xl sm:p-8">
-          <h1 className="text-center text-3xl font-extrabold tracking-tight">
+          <h1 className="text-center text-3xl font-bold tracking-tight">
             {mode === "masuk" ? "Selamat Datang" : "Buat Akun CATETAMU"}
           </h1>
           <p className="mt-2 text-center leading-relaxed text-redup">
@@ -676,6 +676,9 @@ export function HalamanMasuk({
                       Nama kamu
                       <input
                         {...FIELDS.registerAccount.nama}
+                        id="akun-nama"
+                        name="nama"
+                        autoComplete="name"
                         aria-label="Nama kamu"
                         value={nama}
                         onChange={(e) => setNama(e.target.value)}
@@ -686,6 +689,8 @@ export function HalamanMasuk({
                       Nama keluargamu
                       <input
                         {...FIELDS.registerAccount.namaKeluarga}
+                        id="akun-keluarga"
+                        name="namaKeluarga"
                         aria-label="Nama keluargamu"
                         value={namaKeluarga}
                         onChange={(e) => setNamaKeluarga(e.target.value)}
@@ -698,6 +703,8 @@ export function HalamanMasuk({
                 <label className="mt-3 block text-sm font-medium">
                   Email
                   <input
+                    id="akun-email"
+                    name="email"
                     type="email"
                     aria-label="Email akun"
                     autoComplete="email"
@@ -709,6 +716,8 @@ export function HalamanMasuk({
                 <label className="mt-3 block text-sm font-medium">
                   Kata sandi
                   <input
+                    id="akun-sandi"
+                    name="kataSandi"
                     type="password"
                     aria-label="Kata sandi akun"
                     autoComplete={

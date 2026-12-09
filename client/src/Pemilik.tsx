@@ -66,7 +66,7 @@ function DashboardPemilik() {
             key={label}
             className="rounded-xl border border-garis bg-lembar p-3"
           >
-            <p className="text-xs tracking-wide text-redup uppercase">
+            <p className="text-xs text-redup">
               {label}
             </p>
             <p className="mt-1 font-serif text-xl font-bold">{nilai}</p>
@@ -749,7 +749,7 @@ function LaporanPemilik({ onKePaket }: { onKePaket?: () => void }) {
             key={label}
             className="rounded-xl border border-garis bg-paper p-3"
           >
-            <p className="text-[11px] leading-snug text-redup">{label}</p>
+            <p className="text-xs leading-snug text-redup">{label}</p>
             <p className="mt-1 text-xl font-bold">{nilai}</p>
           </div>
         ))}
@@ -760,7 +760,7 @@ function LaporanPemilik({ onKePaket }: { onKePaket?: () => void }) {
             key={label}
             className="min-w-0 rounded-xl border border-garis bg-lembar p-3"
           >
-            <p className="text-[11px] leading-snug tracking-wide text-redup uppercase">
+            <p className="text-xs leading-snug text-redup">
               {label}
             </p>
             <p className="mt-1 break-words font-serif text-base font-bold sm:text-lg">

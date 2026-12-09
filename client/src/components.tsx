@@ -25,7 +25,7 @@ export function LogoCatetamu({ ringkas = false }: { ringkas?: boolean }) {
       </span>
       {!ringkas && (
         <span className="leading-tight">
-          <span className="block text-xl font-extrabold tracking-tight">
+          <span className="block text-xl font-bold tracking-tight">
             CATETAMU
           </span>
           <span className="block text-xs text-redup">Manajemen Acara</span>

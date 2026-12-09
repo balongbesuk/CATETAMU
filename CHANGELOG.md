@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-09 — Polesan UI (`unslop`) & Modern Web Guidance
+- **Tipografi & Angka ([Beranda.tsx](client/src/Beranda.tsx), [App.tsx](client/src/App.tsx), [Acara.tsx](client/src/Acara.tsx), [Pemilik.tsx](client/src/Pemilik.tsx), [components.tsx](client/src/components.tsx))**: Bobot judul diturunkan dari `font-extrabold` ke `font-bold`, label metrik diubah ke *sentence case*, teks `11px` dinaikkan ke `text-xs`, dan angka nominal Rupiah memakai `tabular-nums`.
+- **Modal Native `<dialog>` ([Acara.tsx](client/src/Acara.tsx), [App.tsx](client/src/App.tsx), [theme.css](client/src/theme.css))**: `PopupPanel` dan dialog `"Belum ada acara"` kini memakai `<dialog>` native (`showModal()`, `onCancel`, light-dismiss luar batas dialog) serta `overscroll-behavior: contain` pada `dialog:modal` dan `dialog::backdrop`.
+- **Aksesibilitas & Autofill ([Beranda.tsx](client/src/Beranda.tsx), [Acara.tsx](client/src/Acara.tsx), [App.tsx](client/src/App.tsx))**: Menambahkan atribut `id`, `name`, dan `autoComplete` pada formulir masuk/daftar, tambah manual, dan pencarian dashboard.
+
 ## 2026-12-09 — Perbaikan UX & Tampilan Klien (Desktop & Ponsel)
 - **Halaman Depan ([Beranda.tsx](client/src/Beranda.tsx))**: Latar header lengket dibuat solid, jarak atas hero diperbesar, `scroll-margin-top` disesuaikan untuk header ponsel 2 baris, tombol `Masuk` ditampilkan di ponsel, dan klik `Beranda` menggulir ke atas penuh (`top: 0`).
 - **Navigasi & Fokus ([App.tsx](client/src/App.tsx), [theme.css](client/src/theme.css))**: Posisi scroll di-reset saat berpindah antara halaman depan dan formulir masuk/daftar; outline fokus non-keyboard disembunyikan (`:focus:not(:focus-visible)`).
