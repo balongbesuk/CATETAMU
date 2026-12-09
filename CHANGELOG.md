@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-09 — GitHub Actions CI
+- **Workflow CI ([.github/workflows/ci.yml](.github/workflows/ci.yml))**: Menambahkan pipeline otomatis pada push/PR ke `main` untuk menjalankan `bun install --frozen-lockfile`, `bun run setup`, `bun test`, dan `bun run build` di folder `standalone/`.
+
 ## 2026-12-09 — Polesan UI (`unslop`) & Modern Web Guidance
 - **Tipografi & Angka ([Beranda.tsx](client/src/Beranda.tsx), [App.tsx](client/src/App.tsx), [Acara.tsx](client/src/Acara.tsx), [Pemilik.tsx](client/src/Pemilik.tsx), [components.tsx](client/src/components.tsx))**: Bobot judul diturunkan dari `font-extrabold` ke `font-bold`, label metrik diubah ke *sentence case*, teks `11px` dinaikkan ke `text-xs`, dan angka nominal Rupiah memakai `tabular-nums`.
 - **Modal Native `<dialog>` ([Acara.tsx](client/src/Acara.tsx), [App.tsx](client/src/App.tsx), [theme.css](client/src/theme.css))**: `PopupPanel` dan dialog `"Belum ada acara"` kini memakai `<dialog>` native (`showModal()`, `onCancel`, light-dismiss luar batas dialog) serta `overscroll-behavior: contain` pada `dialog:modal` dan `dialog::backdrop`.
