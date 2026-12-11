@@ -52,7 +52,7 @@ Apabila perintah `bun` tidak dikenali, tutup dan buka kembali terminal, atau gun
 ### 2. Ambil kode sumber
 
 ```bash
-git clone https://github.com/rtofreak/CATETAMU.git
+git clone https://github.com/balongbesuk/CATETAMU.git
 cd CATETAMU/standalone
 ```
 
@@ -65,7 +65,7 @@ bun install
 bun run build
 ```
 
-Basis data SQLite lokal (`standalone/data/catetamu.db`) dibuat dan migrasinya (0001–0008) diterapkan secara otomatis saat server pertama kali dijalankan.
+Basis data SQLite lokal (`standalone/data/catetamu.db`) dibuat dan migrasinya (0001–0010) diterapkan secara otomatis saat server pertama kali dijalankan.
 
 ### 4. Atur kunci pemilik
 
@@ -133,12 +133,12 @@ Cadangan: salin folder `standalone/data/` secara berkala. Folder tersebut berisi
 | "Aplikasi web belum dibangun" | Jalankan `bun run build` pada direktori `standalone/`. |
 | Pemindaian selalu gagal | Periksa apakah kunci Datalab telah diatur (Pengaturan → API Key OCR untuk pengguna gratis; Panel Pemilik → Kunci API OCR Server untuk pengguna berbayar); periksa `pm2 logs catetamu` untuk penyebabnya. |
 | Terlalu banyak percobaan masuk | Tunggu beberapa menit, lalu coba lagi. |
-| Panel Pemilik 403 | Isi kunci pemilik di formulir halaman Masuk pada peramban yang sama; setelah mengubah kunci, jalankan `pm2 restart catetamu --update-env`. |
+| Panel Pemilik 403 | Isi kunci pemilik di formulir halaman Masuk pada peramban yang sama; setelah mengubah kunci di `ecosystem.config.cjs`, jalankan `pm2 delete catetamu` lalu `pm2 start ecosystem.config.cjs` dan `pm2 save` — `pm2 restart` biasa (termasuk `--update-env`) tidak selalu mengambil nilai kunci yang baru. |
 | `bun` tidak dikenal | Gunakan jalur lengkap ke biner Bun, atau buka ulang terminal. |
 
 ## Teknologi
 
 - Antarmuka: React 19 dan TypeScript, Tailwind CSS 4 (`client/`).
-- Server: aksi bertipe dengan Zod, SQLite melalui Drizzle ORM (`server/`, migrasi `drizzle/` 0001–0008), dijalankan PM2 dengan Node. Versi mandiri: `standalone/`.
+- Server: aksi bertipe dengan Zod, SQLite melalui Drizzle ORM (`server/`, migrasi `drizzle/` 0001–0010), dijalankan PM2 dengan Node. Versi mandiri: `standalone/`.
 - Ekspor: ExcelJS dan pdf-lib.
 - Bahasa antarmuka: Indonesia; nominal dalam Rupiah.
