@@ -21,7 +21,8 @@ type ActionsModule,
 type Ctx,
 type SpaceDb,
 } from "@hatch/space-sdk";
-import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt } from "drizzle-orm";
+import nodemailer from "nodemailer";
 import * as schema from "./schema";
 import {
 bangunPdf,
@@ -1304,6 +1305,140 @@ export async function cariSesi(db: Db, tokenMentah: string) {
   return sesi ?? null;
 }
 
+// ---------- Lupa kata sandi lewat email (SMTP) ----------
+//
+// Pengaturan SMTP diatur pemilik di Panel Pemilik dan disimpan sebagai
+// JSON di tabel pengaturan (kunci "smtp_json"); kata sandi SMTP di
+// dalamnya terenkripsi pola yang sama dengan kunci OCR dan tidak
+// pernah dikirim balik ke klien. Tanpa SMTP terkonfigurasi, fitur
+// lupa kata sandi diam saja (balasan tetap generik).
+
+const keamananSmtp = z.enum(["starttls", "ssl", "tanpa"]);
+
+const smtpSchema = z.object({
+  host: z.string().trim().max(200),
+  port: z.number().int().min(1).max(65535),
+  pengguna: z.string().trim().max(200),
+  pengirim: z.string().trim().max(200),
+  keamanan: keamananSmtp,
+});
+
+type PengaturanSmtp = z.infer<typeof smtpSchema> & {
+  kataSandiTersimpan: boolean;
+};
+
+async function ambilSmtpMentah(
+  db: Db,
+): Promise<(z.infer<typeof smtpSchema> & { kataSandiEnc: string }) | null> {
+  const mentah = await ambilPengaturan(db, "smtp_json");
+  if (!mentah) return null;
+  try {
+    const parsed = JSON.parse(mentah) as Record<string, unknown>;
+    const dasar = smtpSchema.safeParse(parsed);
+    if (!dasar.success) return null;
+    return {
+      ...dasar.data,
+      kataSandiEnc:
+        typeof parsed.kataSandiEnc === "string" ? parsed.kataSandiEnc : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function pengaturanSmtpUntukPemilik(
+  db: Db,
+): Promise<PengaturanSmtp> {
+  const smtp = await ambilSmtpMentah(db);
+  if (!smtp) {
+    return {
+      host: "",
+      port: 587,
+      pengguna: "",
+      pengirim: "",
+      keamanan: "starttls",
+      kataSandiTersimpan: false,
+    };
+  }
+  const { kataSandiEnc, ...dasar } = smtp;
+  return { ...dasar, kataSandiTersimpan: kataSandiEnc.length > 0 };
+}
+
+/** SMTP siap kirim: host + pengirim terisi dan kata sandi bisa dibuka. */
+async function smtpSiapKirim(db: Db) {
+  const smtp = await ambilSmtpMentah(db);
+  if (!smtp || !smtp.host || !smtp.pengirim) return null;
+  let kataSandi = "";
+  if (smtp.kataSandiEnc) {
+    const jelas = await bukaKunciTersimpan(db, smtp.kataSandiEnc);
+    if (jelas === null) return null;
+    kataSandi = jelas;
+  }
+  return { ...smtp, kataSandi };
+}
+
+async function kirimEmailSmtp(
+  smtp: NonNullable<Awaited<ReturnType<typeof smtpSiapKirim>>>,
+  ke: string,
+  subjek: string,
+  teks: string,
+): Promise<void> {
+  const transporter = nodemailer.createTransport({
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.keamanan === "ssl",
+    requireTLS: smtp.keamanan === "starttls",
+    ignoreTLS: smtp.keamanan === "tanpa",
+    auth: smtp.pengguna
+      ? { user: smtp.pengguna, pass: smtp.kataSandi }
+      : undefined,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
+  });
+  try {
+    await transporter.sendMail({
+      from: smtp.pengirim,
+      to: ke,
+      subject: subjek,
+      text: teks,
+    });
+  } finally {
+    transporter.close();
+  }
+}
+
+/** Pesan galat SMTP yang aman ditampilkan: tanpa kata sandi/kredensial. */
+function pesanGalatSmtp(e: unknown): string {
+  const mentah = e instanceof Error ? e.message : String(e);
+  const bersih = mentah.replace(/\s+/g, " ").trim().slice(0, 200);
+  return bersih
+    ? `Pengiriman email gagal: ${bersih}`
+    : "Pengiriman email gagal. Periksa pengaturan SMTP lalu coba lagi.";
+}
+
+async function hashTokenReset(token: string): Promise<string> {
+  return `sha256:${await sha256Hex(`reset-sandi:${token}`)}`;
+}
+
+/**
+ * Asal tautan reset dari klien (window.location.origin). Hanya
+ * http/https polos yang diterima — tanpa kredensial, path, query,
+ * atau hash — agar tautan tidak bisa diarahkan ke tempat aneh.
+ */
+function asalSah(asal: string): string | null {
+  try {
+    const url = new URL(asal.trim());
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (url.username || url.password) return null;
+    if (url.pathname !== "/" && url.pathname !== "") return null;
+    if (url.search || url.hash) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 const ABJAD_TOKEN_UNDANGAN = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 /** Panjang token tautan undangan yang baru: pendek dan mudah dibaca. */
@@ -1869,7 +2004,7 @@ function tokenAcak(panjang: number): string {
   crypto.getRandomValues(acak);
   let hasil = "";
   for (let i = 0; i < panjang; i++) {
-    hasil += abjad[acak[i] % abjad.length] ?? "A";
+    hasil += abjad[(acak[i] ?? 0) % abjad.length] ?? "A";
   }
   return hasil;
 }
@@ -4446,6 +4581,198 @@ export const Actions = {
           keluargaNama: kel?.nama ?? "Keluarga",
         },
       };
+    },
+  }),
+
+  mintaResetSandi: defineAction({
+    description:
+      "Meminta tautan reset kata sandi lewat email. Balasan selalu generik {ok:true} — sama untuk email terdaftar, tidak terdaftar, keluarga dinonaktifkan, maupun SMTP belum diatur — agar keberadaan email tidak bisa dienumerasi. Bila akun ada dan SMTP terkonfigurasi pemilik, email berisi tautan sekali pakai berlaku 60 menit dikirim ke email tersebut (maksimal 3 permintaan per akun per jam).",
+    request: z.object({
+      email: z.string().trim().email().max(160),
+      asal: z.string().trim().max(300),
+    }),
+    response: z.object({ ok: z.boolean() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      try {
+        const asal = asalSah(args.asal);
+        if (!asal) return { ok: true };
+        const email = args.email.toLowerCase();
+        const rows = await db
+          .select()
+          .from(schema.pengguna)
+          .where(eq(schema.pengguna.email, email));
+        const user = rows[0];
+        if (!user) return { ok: true };
+        const kelRows = await db
+          .select()
+          .from(schema.keluarga)
+          .where(eq(schema.keluarga.id, user.keluargaId));
+        if (kelRows[0]?.status === "dinonaktifkan") return { ok: true };
+        const smtp = await smtpSiapKirim(db);
+        if (!smtp) return { ok: true };
+        const sekarang = Date.now();
+        // Batas 3 token per jam: token lama tidak dihapus, hanya
+        // dimatikan (berakhir_pada = sekarang), sehingga barisnya
+        // tetap terhitung dari created_at selama sejam. Baris yang
+        // dibuat >24 jam lalu dibersihkan sekalian.
+        const sejamLalu = new Date(sekarang - 3_600_000);
+        const terakhir = await db
+          .select()
+          .from(schema.tokenResetSandi)
+          .where(
+            and(
+              eq(schema.tokenResetSandi.penggunaId, user.id),
+              gte(schema.tokenResetSandi.createdAt, sejamLalu),
+            ),
+          );
+        if (terakhir.length >= 3) return { ok: true };
+        await db
+          .delete(schema.tokenResetSandi)
+          .where(
+            and(
+              eq(schema.tokenResetSandi.penggunaId, user.id),
+              lt(
+                schema.tokenResetSandi.createdAt,
+                new Date(sekarang - 86_400_000),
+              ),
+            ),
+          );
+        await db
+          .update(schema.tokenResetSandi)
+          .set({ berakhirPada: new Date(sekarang) })
+          .where(eq(schema.tokenResetSandi.penggunaId, user.id));
+        const token = `${tokenAcak(24)}${tokenAcak(24)}`;
+        await db.insert(schema.tokenResetSandi).values({
+          tokenHash: await hashTokenReset(token),
+          penggunaId: user.id,
+          berakhirPada: new Date(sekarang + 3_600_000),
+          createdAt: new Date(sekarang),
+        });
+        await kirimEmailSmtp(
+          smtp,
+          user.email,
+          "Reset kata sandi CATETAMU",
+          [
+            `Halo ${user.nama},`,
+            "",
+            "Kami menerima permintaan reset kata sandi untuk akun CATETAMU dengan email ini.",
+            "Buka tautan berikut untuk membuat kata sandi baru (berlaku 60 menit, sekali pakai):",
+            "",
+            `${asal}/#reset-sandi=${token}`,
+            "",
+            "Bila kamu tidak meminta reset kata sandi, abaikan email ini — kata sandimu tidak berubah.",
+          ].join("\n"),
+        );
+      } catch {
+        // Kegagalan apa pun (SMTP mati, dsb.) tidak dibedakan dari
+        // keberhasilan di balasan — anti-enumerasi.
+      }
+      return { ok: true };
+    },
+  }),
+
+  resetSandi: defineAction({
+    description:
+      "Mengatur kata sandi baru memakai token dari tautan reset email. Token sekali pakai dan berlaku 60 menit; setelah berhasil, semua token reset dan semua sesi login akun dicabut sehingga pengguna harus masuk lagi dengan kata sandi baru.",
+    request: z.object({
+      token: z.string().trim().min(10).max(200),
+      kataSandiBaru: z.string().min(6).max(120),
+    }),
+    response: z.object({ ok: z.boolean() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const rows = await db
+        .select()
+        .from(schema.tokenResetSandi)
+        .where(
+          eq(schema.tokenResetSandi.tokenHash, await hashTokenReset(args.token)),
+        );
+      const baris = rows[0];
+      if (!baris || baris.berakhirPada.getTime() <= Date.now()) {
+        throw new Error(
+          "Tautan reset tidak berlaku atau sudah kedaluwarsa. Minta tautan baru.",
+        );
+      }
+      await db
+        .update(schema.pengguna)
+        .set({ kataSandiHash: await hashKataSandiBaru(args.kataSandiBaru) })
+        .where(eq(schema.pengguna.id, baris.penggunaId));
+      await db
+        .delete(schema.tokenResetSandi)
+        .where(eq(schema.tokenResetSandi.penggunaId, baris.penggunaId));
+      await db
+        .delete(schema.sesiPengguna)
+        .where(eq(schema.sesiPengguna.penggunaId, baris.penggunaId));
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  ambilPengaturanSmtp: defineAction({
+    description:
+      "Pemilik membaca pengaturan SMTP untuk email reset kata sandi. Kata sandi SMTP tidak pernah dikembalikan — hanya status tersimpan atau belum.",
+    request: z.object({}),
+    response: smtpSchema.extend({ kataSandiTersimpan: z.boolean() }),
+    async handler(ctx) {
+      wajibPemilik(ctx);
+      const db = ctx.db<typeof schema>();
+      return pengaturanSmtpUntukPemilik(db);
+    },
+  }),
+
+  simpanPengaturanSmtp: defineAction({
+    description:
+      "Pemilik menyimpan pengaturan SMTP (host, port, pengguna, pengirim, keamanan STARTTLS/SSL/tanpa) untuk email reset kata sandi. Kata sandi SMTP tersimpan terenkripsi; kolom kata sandi kosong berarti mempertahankan yang lama.",
+    request: smtpSchema.extend({
+      kataSandi: z.string().max(300).default(""),
+    }),
+    response: smtpSchema.extend({ kataSandiTersimpan: z.boolean() }),
+    async handler(ctx, args) {
+      wajibPemilik(ctx);
+      const db = ctx.db<typeof schema>();
+      const lama = await ambilSmtpMentah(db);
+      const kataSandiEnc = args.kataSandi
+        ? await enkripsiKunciTersimpan(db, args.kataSandi)
+        : (lama?.kataSandiEnc ?? "");
+      const { kataSandi: _abaikan, ...dasar } = args;
+      await simpanPengaturan(
+        db,
+        "smtp_json",
+        JSON.stringify({ ...dasar, kataSandiEnc }),
+      );
+      ctx.invalidateQueries();
+      return pengaturanSmtpUntukPemilik(db);
+    },
+  }),
+
+  tesKirimEmail: defineAction({
+    description:
+      "Pemilik mengirim email tes memakai pengaturan SMTP tersimpan, untuk memastikan reset kata sandi lewat email benar-benar terkirim. Galat dilaporkan tanpa menampilkan kata sandi SMTP.",
+    request: z.object({ ke: z.string().trim().email().max(160) }),
+    response: z.object({ ok: z.boolean(), pesan: z.string() }),
+    async handler(ctx, args) {
+      wajibPemilik(ctx);
+      const db = ctx.db<typeof schema>();
+      const smtp = await smtpSiapKirim(db);
+      if (!smtp) {
+        return {
+          ok: false,
+          pesan:
+            "Pengaturan SMTP belum lengkap. Isi host dan pengirim, simpan, lalu coba lagi.",
+        };
+      }
+      try {
+        await kirimEmailSmtp(
+          smtp,
+          args.ke,
+          "Email tes CATETAMU",
+          "Ini email tes dari CATETAMU. Pengaturan SMTP untuk reset kata sandi sudah bekerja.",
+        );
+        return { ok: true, pesan: `Email tes terkirim ke ${args.ke}.` };
+      } catch (e) {
+        return { ok: false, pesan: pesanGalatSmtp(e) };
+      }
     },
   }),
 

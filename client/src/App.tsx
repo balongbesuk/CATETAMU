@@ -40,7 +40,12 @@ import {
   simpanTokenSesi,
 } from "./api";
 import { DetailAcara, FormulirAcara, KartuAcara, PopupPanel } from "./Acara";
-import { BannerPengumuman, HalamanAkun, NotifikasiUndangan } from "./Akun";
+import {
+  BannerPengumuman,
+  HalamanAkun,
+  HalamanResetSandi,
+  NotifikasiUndangan,
+} from "./Akun";
 import { HalamanDepan, HalamanMasuk } from "./Beranda";
 import { HalamanCari, HalamanRangkuman } from "./CariRangkuman";
 import { HalamanPengaturan } from "./Pengaturan";
@@ -762,6 +767,8 @@ export function App() {
   // lewat pagar lokasi lama #u=KODE yang masih didukung. null = bukan
   // mode publik; "" = mode publik tanpa kode (tautan tidak lengkap).
   const [tokenPublik, setTokenPublik] = useState<string | null>(null);
+  // Token reset kata sandi dari tautan email (#reset-sandi=TOKEN).
+  const [tokenReset, setTokenReset] = useState<string | null>(null);
 
   // ---------- Gerbang login tunggal ----------
   //
@@ -942,6 +949,13 @@ export function App() {
       return;
     }
     // Tautan lama #u=KODE tetap didukung.
+    const cocokReset = window.location.hash.match(
+      /#reset-sandi=([A-Za-z0-9]+)/,
+    );
+    if (cocokReset?.[1]) {
+      setTokenReset(cocokReset[1]);
+      return;
+    }
     const cocokPublik = window.location.hash.match(/#u=([A-Za-z0-9-]*)/);
     if (cocokPublik) {
       setTokenPublik((cocokPublik[1] ?? "").toUpperCase());
@@ -1132,6 +1146,39 @@ export function App() {
     setBukaPengaturanSetelahMasuk(true);
     setModeMasuk("daftar");
     setTampilan("masuk");
+  }
+
+  if (tokenReset !== null) {
+    const bersihkanHash = () => {
+      window.history.replaceState(
+        null,
+        "",
+        window.location.pathname + window.location.search,
+      );
+      setTokenReset(null);
+    };
+    return (
+      <HalamanResetSandi
+        token={tokenReset}
+        onSelesai={() => {
+          bersihkanHash();
+          simpanTokenSesi(null);
+          simpanKeluargaAktif(null);
+          hapusSudahMasuk();
+          setPesanSesi(
+            "Kata sandi berhasil diganti. Masuk dengan kata sandi baru.",
+          );
+          setModeMasuk("masuk");
+          setVersiSesi((v) => v + 1);
+          void queryClient.invalidateQueries();
+          setTampilan("masuk");
+        }}
+        onBatal={() => {
+          bersihkanHash();
+          setTampilan("masuk");
+        }}
+      />
+    );
   }
 
   if (tokenPublik !== null) {

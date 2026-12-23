@@ -322,7 +322,7 @@ export function uraiDaftarTamu(teks: string): HasilUraiDaftarTamu {
     let alamat = "";
     const kolom = baris.split("\t").map((k) => k.trim());
     if (kolom.length > 1) {
-      nama = kolom[0];
+      nama = kolom[0] ?? "";
       alamat = kolom.slice(1).filter(Boolean).join(" ");
     } else {
       const pisah = baris.match(/^(.*?)\s*(?:—|–|\s+-\s+|,)\s*(.*)$/);

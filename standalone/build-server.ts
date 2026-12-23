@@ -28,6 +28,7 @@ const hasil = await Bun.build({
     "zod",
     "exceljs",
     "pdf-lib",
+    "nodemailer",
     "@pdf-lib/*",
   ],
 });

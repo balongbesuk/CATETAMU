@@ -60,6 +60,21 @@ export const sesiPengguna = sqliteTable("sesi_pengguna", {
   berakhirPada: integer("berakhir_pada", { mode: "timestamp_ms" }).notNull(),
 });
 
+// Token lupa kata sandi: hanya hash SHA-256 token yang disimpan
+// (pola sama dengan token sesi), berlaku 60 menit, sekali pakai.
+// Baris yang sudah tidak berlaku tapi dibuat <1 jam lalu sengaja
+// dipertahankan sebagai penanda batas 3 permintaan per jam.
+export const tokenResetSandi = sqliteTable("token_reset_sandi", {
+  tokenHash: text("token_hash").primaryKey(),
+  penggunaId: integer("pengguna_id")
+    .notNull()
+    .references(() => pengguna.id),
+  berakhirPada: integer("berakhir_pada", { mode: "timestamp_ms" }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
 export const acara = sqliteTable("acara", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   keluargaId: integer("keluarga_id").notNull().default(KELUARGA_BAWAAN),

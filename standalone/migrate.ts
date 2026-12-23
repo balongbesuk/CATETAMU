@@ -1,7 +1,7 @@
 // Migrasi database SQLite lokal untuk CATETAMU versi mandiri.
 //
 // Menjalankan berkas SQL di folder drizzle/ pada akar repositori
-// (0001_initial sampai 0010_tamu_undangan_dari_tautan_umum) secara berurutan
+// (0001_initial sampai 0011_token_reset_sandi) secara berurutan
 // ke berkas SQLite lokal. Migrasi yang sudah diterapkan dicatat di
 // tabel __catetamu_migrasi agar aman dijalankan berulang kali setiap
 // server dinyalakan — data yang sudah ada tidak pernah ditimpa.
@@ -33,16 +33,13 @@ export async function jalankanMigrasi(
       .split("--> statement-breakpoint")
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
-    await client.batch(
-      [
-        ...pernyataan,
-        {
-          sql: "INSERT INTO __catetamu_migrasi (nama, diterapkan_pada) VALUES (?, ?)",
-          args: [nama, Date.now()],
-        },
-      ],
-      "write",
-    );
+    for (const stmt of pernyataan) {
+      await client.execute(stmt);
+    }
+    await client.execute({
+      sql: "INSERT INTO __catetamu_migrasi (nama, diterapkan_pada) VALUES (?, ?)",
+      args: [nama, Date.now()],
+    });
     diterapkan.push(nama);
   }
   return diterapkan;

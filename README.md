@@ -20,6 +20,7 @@ Dokumentasi produk lengkap tersedia pada [`docs/PRD.md`](docs/PRD.md) (PRD v1.9;
 - **Menu terpisah**: pemilik aplikasi hanya melihat menu pemilik; pengguna keluarga hanya melihat menu keluarga.
 - **Tema gelap dan terang**: tampilan dapat diganti melalui tombol tema; pilihan tersimpan dan berlaku pada semua halaman.
 - **PWA**: aplikasi dapat dipasang ke layar utama telepon genggam dan dibuka seperti aplikasi biasa.
+- **Lupa kata sandi**: pengguna meminta tautan reset lewat email (berlaku 60 menit, sekali pakai) dari halaman Masuk; perlu SMTP yang diatur pemilik (lihat Langkah 8).
 - **Fasilitas pemilik**: dasbor pemilik, manajemen keluarga, permohonan langganan (setujui dan aktifkan, atau tolak dengan alasan), paket dan harga, pengelolaan kunci API OCR server, templat undangan, pengumuman, laporan, dan tiket bantuan. Data keluarga hanya dilihat dengan persetujuan pemilik akun.
 
 ## Cara Menggunakan
@@ -106,6 +107,14 @@ Bila belum punya tunnel, buat dulu di Cloudflare: Zero Trust → Networks → Tu
 1. Isi kunci pemilik di formulir halaman Masuk satu kali pada peramban yang sama.
 2. Buka Panel Pemilik → Kunci API OCR Server, lalu isi kunci Datalab. Kunci server ini dipakai pengguna berbayar; pengguna gratis mengisi kunci sendiri di Pengaturan → API Key OCR. Kunci tidak ditulis pada kode, konfigurasi, atau commit.
 3. Pindai satu halaman buku tamu untuk menguji. Tanpa kunci server, pemindaian pengguna berbayar akan gagal.
+
+### 8. Atur email (SMTP) untuk lupa kata sandi
+
+Tanpa langkah ini, tautan reset kata sandi tidak terkirim (pengguna tetap melihat pesan generik yang sama).
+
+1. Buka Panel Pemilik → Pengaturan → kartu **Email (SMTP) untuk Reset Kata Sandi**.
+2. Isi host, port, pengguna, kata sandi, pengirim, dan keamanan, lalu **Simpan SMTP**. Contoh Gmail: host `smtp.gmail.com`, port `587`, keamanan STARTTLS, pengguna alamat Gmail, kata sandi **aplikasi** Gmail (bukan kata sandi akun), pengirim alamat Gmail yang sama.
+3. Isi email tujuan tes lalu tekan **Kirim Email Tes** untuk memastikan email benar-benar terkirim. Kata sandi SMTP tersimpan terenkripsi dan tidak pernah ditampilkan kembali; kosongkan kolomnya bila tidak ingin mengganti.
 
 ## Memperbarui dan Mencadangkan
 

@@ -129,6 +129,10 @@ diperiksa" — layar pratinjau + koreksi memang dirancang untuk itu.
 
 ---
 
+## Email (SMTP) untuk lupa kata sandi
+
+Pengguna yang lupa kata sandi dapat meminta tautan reset dari halaman Masuk (**Lupa kata sandi?**); tautan berlaku 60 menit dan sekali pakai, dan setelah reset semua sesi masuk lama dicabut. Email hanya terkirim bila pemilik mengatur SMTP di Panel Pemilik → Pengaturan → kartu **Email (SMTP) untuk Reset Kata Sandi** (host, port, pengguna, kata sandi, pengirim, keamanan STARTTLS/SSL/tanpa), lalu mengujinya dengan **Kirim Email Tes**. Contoh Gmail: host `smtp.gmail.com`, port `587`, STARTTLS, kata sandi aplikasi Gmail. Kata sandi SMTP tersimpan terenkripsi di database dan tidak pernah ditampilkan kembali; tanpa SMTP, permintaan reset dijawab pesan generik dan tidak ada email terkirim.
+
 ## Memasang di server sendiri
 
 Pemasangan lengkap (Bun → ambil kode → build → PM2 → buka ke

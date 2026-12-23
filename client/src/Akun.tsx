@@ -141,6 +141,173 @@ export function NotifikasiUndangan() {
   );
 }
 
+// ---------- Lupa kata sandi lewat email ----------
+
+export const PESAN_LUPA_SANDI =
+  "Bila email terdaftar, tautan reset sudah dikirim. Periksa kotak masuk dan spam.";
+
+export function FormulirLupaSandi({
+  emailAwal = "",
+  kelasInput = "mt-1 w-full rounded-md border border-garis bg-lembar px-3 py-2",
+  onKembali,
+}: {
+  emailAwal?: string;
+  kelasInput?: string;
+  onKembali: () => void;
+}) {
+  const [email, setEmail] = useState(emailAwal);
+  const [terkirim, setTerkirim] = useState(false);
+  const [pesanError, setPesanError] = useState("");
+  const minta = useMutation({
+    mutationFn: api.mintaResetSandi,
+    onSuccess: () => setTerkirim(true),
+    // Galat jaringan pun dijawab pesan generik yang sama agar tidak
+    // membedakan email terdaftar/tidak.
+    onError: () => setTerkirim(true),
+  });
+  function kirim(e: FormEvent) {
+    e.preventDefault();
+    setPesanError("");
+    if (!email.trim()) {
+      setPesanError("Email wajib diisi.");
+      return;
+    }
+    minta.mutate({ email: email.trim(), asal: window.location.origin });
+  }
+  return (
+    <form onSubmit={kirim} aria-label="Lupa kata sandi" className="mt-3">
+      <p className="text-sm leading-relaxed text-redup">
+        Isi email akunmu — tautan untuk membuat kata sandi baru akan
+        dikirim ke email itu (berlaku 60 menit).
+      </p>
+      <label className="mt-3 block text-sm">
+        Email
+        <input
+          type="email"
+          aria-label="Email untuk reset kata sandi"
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className={kelasInput}
+        />
+      </label>
+      {pesanError && <PesanGagal pesan={pesanError} />}
+      {terkirim && (
+        <p role="status" className="mt-3 text-sm font-medium text-zamrud">
+          {PESAN_LUPA_SANDI}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={minta.isPending}
+        className="mt-4 w-full rounded-lg bg-zamrud-gelap px-4 py-3 font-semibold text-di-atas-aksen disabled:opacity-50"
+      >
+        Kirim Tautan Reset
+      </button>
+      <button
+        type="button"
+        onClick={onKembali}
+        className="mt-2 w-full rounded-lg border border-garis px-4 py-2.5 font-semibold"
+      >
+        Kembali Masuk
+      </button>
+    </form>
+  );
+}
+
+export function HalamanResetSandi({
+  token,
+  onSelesai,
+  onBatal,
+}: {
+  token: string;
+  onSelesai: () => void;
+  onBatal: () => void;
+}) {
+  const [kataSandiBaru, setKataSandiBaru] = useState("");
+  const [ulangi, setUlangi] = useState("");
+  const [pesanError, setPesanError] = useState("");
+  const reset = useMutation({
+    mutationFn: api.resetSandi,
+    onSuccess: onSelesai,
+    onError: (e) =>
+      setPesanError(
+        e instanceof Error
+          ? e.message
+          : "Tautan reset tidak berlaku atau sudah kedaluwarsa. Minta tautan baru.",
+      ),
+  });
+  function kirim(e: FormEvent) {
+    e.preventDefault();
+    setPesanError("");
+    if (kataSandiBaru.length < 6) {
+      setPesanError("Kata sandi baru minimal 6 karakter.");
+      return;
+    }
+    if (kataSandiBaru !== ulangi) {
+      setPesanError("Ulangan kata sandi tidak sama.");
+      return;
+    }
+    reset.mutate({ token, kataSandiBaru });
+  }
+  const kelasInput =
+    "mt-1 w-full rounded-xl border border-garis bg-paper px-4 py-3 text-base";
+  return (
+    <div className="flex min-h-dvh flex-col bg-zamrud-lembut/40 text-tinta">
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-10">
+        <div className="rounded-3xl border border-garis bg-lembar p-6 shadow-xl sm:p-8">
+          <h1 className="text-center text-3xl font-extrabold tracking-tight">
+            Buat Kata Sandi Baru
+          </h1>
+          <p className="mt-2 text-center leading-relaxed text-redup">
+            Setelah disimpan, semua sesi masuk lamamu dicabut — masuk
+            lagi dengan kata sandi baru ini.
+          </p>
+          <form onSubmit={kirim} aria-label="Reset kata sandi" className="mt-4">
+            <label className="block text-sm font-medium">
+              Kata sandi baru
+              <input
+                type="password"
+                aria-label="Kata sandi baru"
+                autoComplete="new-password"
+                value={kataSandiBaru}
+                onChange={(e) => setKataSandiBaru(e.target.value)}
+                className={kelasInput}
+              />
+            </label>
+            <label className="mt-3 block text-sm font-medium">
+              Ulangi kata sandi baru
+              <input
+                type="password"
+                aria-label="Ulangi kata sandi baru"
+                autoComplete="new-password"
+                value={ulangi}
+                onChange={(e) => setUlangi(e.target.value)}
+                className={kelasInput}
+              />
+            </label>
+            {pesanError && <PesanGagal pesan={pesanError} />}
+            <button
+              type="submit"
+              disabled={reset.isPending}
+              className="mt-5 w-full rounded-xl bg-zamrud-gelap px-4 py-3.5 text-lg font-bold text-di-atas-aksen disabled:opacity-50"
+            >
+              Simpan Kata Sandi Baru
+            </button>
+            <button
+              type="button"
+              onClick={onBatal}
+              className="mt-2 w-full rounded-xl border border-garis px-4 py-2.5 font-semibold"
+            >
+              Batal
+            </button>
+          </form>
+        </div>
+      </main>
+    </div>
+  );
+}
+
 // ---------- Halaman Akun ----------
 
 export function HalamanAkun({
@@ -158,7 +325,7 @@ export function HalamanAkun({
     queryFn: () => api.getMyAccount({}),
   });
 
-  const [mode, setMode] = useState<"masuk" | "daftar">("masuk");
+  const [mode, setMode] = useState<"masuk" | "daftar" | "lupa">("masuk");
   const [nama, setNama] = useState("");
   const [email, setEmail] = useState("");
   const [kataSandi, setKataSandi] = useState("");
@@ -318,6 +485,14 @@ export function HalamanAkun({
               Daftar
             </button>
           </div>
+          {mode === "lupa" ? (
+            <div className="mt-3 rounded-xl border border-garis bg-lembar p-4">
+              <FormulirLupaSandi
+                emailAwal={email}
+                onKembali={() => setMode("masuk")}
+              />
+            </div>
+          ) : (
           <form
             onSubmit={kirimAuth}
             className="mt-3 rounded-xl border border-garis bg-lembar p-4"
@@ -376,7 +551,17 @@ export function HalamanAkun({
             >
               {mode === "masuk" ? "Masuk" : "Daftar & Masuk"}
             </button>
+            {mode === "masuk" && (
+              <button
+                type="button"
+                onClick={() => setMode("lupa")}
+                className="mt-3 w-full text-center text-sm font-semibold text-zamrud-gelap underline"
+              >
+                Lupa kata sandi?
+              </button>
+            )}
           </form>
+          )}
           {kodeAwal && (
             <p className="mt-3 rounded-lg bg-paper p-3 text-sm leading-relaxed">
               Kamu membuka tautan undangan dengan kode{" "}

@@ -183,6 +183,8 @@ const ctx = buatCtx({ db, dirFiles: DIR_FILES, ambilKunciOcr });
 const AKSI_PUBLIK = new Set([
   "registerAccount",
   "loginAccount",
+  "mintaResetSandi",
+  "resetSandi",
   "logoutAccount",
   "getMyAccount",
   "getSettings",
@@ -199,6 +201,9 @@ const AKSI_PEMILIK = new Set([
   "setPenyediaOcrAktif",
   "checkGeminiModels",
   "setModelGemini",
+  "ambilPengaturanSmtp",
+  "simpanPengaturanSmtp",
+  "tesKirimEmail",
   "approvePurchaseRequest",
   "rejectPurchaseRequest",
   "grantPlan",
@@ -301,6 +306,8 @@ function ipDari(req: IncomingMessage): string {
 
 const BATAS_LAJU: Record<string, { maks: number; jendelaMs: number }> = {
   loginAccount: { maks: 10, jendelaMs: 5 * 60_000 },
+  mintaResetSandi: { maks: 5, jendelaMs: 60 * 60_000 },
+  resetSandi: { maks: 10, jendelaMs: 5 * 60_000 },
   registerAccount: { maks: 10, jendelaMs: 60 * 60_000 },
   scanPhoto: { maks: 30, jendelaMs: 60 * 60_000 },
   reextractDraft: { maks: 30, jendelaMs: 60 * 60_000 },

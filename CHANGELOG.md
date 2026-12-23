@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-23 — Lupa Kata Sandi lewat Email
+- **Reset kata sandi ([Akun.tsx](client/src/Akun.tsx), [Beranda.tsx](client/src/Beranda.tsx), [App.tsx](client/src/App.tsx), [actions.ts](server/src/actions.ts))**: Tautan **Lupa kata sandi?** di form Masuk mengirim email berisi tautan reset sekali pakai berlaku 60 menit (`#reset-sandi=TOKEN`); hanya hash token yang disimpan (migrasi `0011_token_reset_sandi`), maksimal 3 permintaan per akun per jam, balasan selalu generik anti-enumerasi, dan setelah reset semua sesi login dicabut.
+- **SMTP pemilik ([Pengaturan.tsx](client/src/Pengaturan.tsx))**: Kartu **Email (SMTP) untuk Reset Kata Sandi** di Panel Pemilik → Pengaturan — host, port, pengguna, kata sandi (terenkripsi, tidak pernah ditampilkan kembali), pengirim, keamanan STARTTLS/SSL/tanpa, plus Kirim Email Tes. Pengiriman memakai nodemailer; tanpa SMTP terkonfigurasi tidak ada email terkirim.
+
 ## 2026-12-23 — Tombol Cek Update Model Gemini
 - **Cek Update Model ([Pengaturan.tsx](client/src/Pengaturan.tsx), [actions.ts](server/src/actions.ts))**: Kartu Gemini AI Studio di Panel Pemilik kini punya tombol ikon **Cek Update Model** yang membaca daftar model resmi Google (ListModels), menampilkan model dipakai vs terbaru kelas cepat (Helium/Hydrogen dikenali), daftar model tersedia, dan peringatan bila model pilihan sudah obsolete. Pemilik yang menentukan: tekan **Pakai …** untuk memilih, atau **Kembali Otomatis**; tidak ada pergantian otomatis.
 - **Runtime OCR ([runtime.ts](standalone/runtime.ts), [server.ts](standalone/server.ts))**: Model pilihan pemilik dicoba lebih dulu saat scan; bila sudah obsolete (404) runtime lanjut ke kandidat berikutnya. Tanpa pilihan, perilaku otomatis lama tetap (flash-lite termurah lebih dulu).

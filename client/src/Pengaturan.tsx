@@ -941,12 +941,225 @@ export function PengaturanServer() {
           &amp; Harga.
         </p>
       )}
+      <KartuSmtpPemilik />
       <p className="mt-3 text-sm text-redup">
         Batas halaman scan gratis dan rekening diatur dari bagian Paket
         &amp; Harga. Setelah masa berlaku paket berakhir, seluruh data
         keluarga tetap tersimpan dan tidak terhapus.
       </p>
     </div>
+  );
+}
+
+
+export function KartuSmtpPemilik() {
+  const queryClient = useQueryClient();
+  const smtpQ = useQuery({
+    queryKey: ["smtpPemilik"],
+    queryFn: () => api.ambilPengaturanSmtp({}),
+  });
+  const [host, setHost] = useState("");
+  const [port, setPort] = useState("587");
+  const [pengguna, setPengguna] = useState("");
+  const [kataSandi, setKataSandi] = useState("");
+  const [pengirim, setPengirim] = useState("");
+  const [keamanan, setKeamanan] = useState<"starttls" | "ssl" | "tanpa">(
+    "starttls",
+  );
+  const [emailTes, setEmailTes] = useState("");
+  const [pesan, setPesan] = useState("");
+  const [galat, setGalat] = useState("");
+  useEffect(() => {
+    const d = smtpQ.data;
+    if (!d) return;
+    setHost(d.host);
+    setPort(String(d.port));
+    setPengguna(d.pengguna);
+    setPengirim(d.pengirim);
+    setKeamanan(d.keamanan);
+  }, [smtpQ.data]);
+  const simpan = useMutation({
+    mutationFn: api.simpanPengaturanSmtp,
+    onSuccess: (d) => {
+      setKataSandi("");
+      setGalat("");
+      setPesan(
+        d.host
+          ? "Pengaturan SMTP tersimpan."
+          : "Pengaturan SMTP dikosongkan — reset kata sandi lewat email nonaktif.",
+      );
+      void queryClient.invalidateQueries({ queryKey: ["smtpPemilik"] });
+    },
+    onError: (e) =>
+      setGalat(e instanceof Error ? e.message : "Gagal menyimpan SMTP."),
+  });
+  const tes = useMutation({
+    mutationFn: api.tesKirimEmail,
+    onSuccess: (d) => {
+      if (d.ok) {
+        setGalat("");
+        setPesan(d.pesan);
+      } else {
+        setPesan("");
+        setGalat(d.pesan);
+      }
+    },
+    onError: (e) =>
+      setGalat(e instanceof Error ? e.message : "Email tes gagal dikirim."),
+  });
+  const kelasInput =
+    "mt-1 w-full rounded-md border border-garis bg-lembar px-3 py-2";
+  return (
+    <section
+      aria-label="Email SMTP untuk reset kata sandi"
+      className="mt-3 rounded-xl border border-garis bg-lembar p-4"
+    >
+      <h5 className="font-serif text-lg font-bold">
+        Email (SMTP) untuk Reset Kata Sandi
+      </h5>
+      <p className="mt-1 text-sm text-redup">
+        Dipakai mengirim tautan lupa kata sandi ke pengguna. Kata sandi
+        SMTP tersimpan terenkripsi dan tidak pernah ditampilkan kembali
+        {smtpQ.data?.kataSandiTersimpan
+          ? " (saat ini: tersimpan)"
+          : " (saat ini: belum diisi)"}
+        . Contoh Gmail: host smtp.gmail.com, port 587, keamanan
+        STARTTLS, pengguna alamat Gmail, kata sandi aplikasi (bukan kata
+        sandi akun), pengirim alamat Gmail yang sama.
+      </p>
+      {smtpQ.isPending ? (
+        <p className="mt-3 text-sm text-redup">Memuat pengaturan SMTP…</p>
+      ) : smtpQ.error ? (
+        <PesanGagal pesan="Pengaturan SMTP belum dapat dimuat. Coba lagi." />
+      ) : (
+        <form
+          className="mt-3"
+          aria-label="Pengaturan SMTP"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setPesan("");
+            setGalat("");
+            simpan.mutate({
+              host: host.trim(),
+              port: Number.parseInt(port, 10) || 587,
+              pengguna: pengguna.trim(),
+              kataSandi,
+              pengirim: pengirim.trim(),
+              keamanan,
+            });
+          }}
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm">
+              Host SMTP
+              <input
+                aria-label="Host SMTP"
+                value={host}
+                onChange={(e) => setHost(e.target.value)}
+                placeholder="mis. smtp.gmail.com"
+                className={kelasInput}
+              />
+            </label>
+            <label className="block text-sm">
+              Port
+              <input
+                aria-label="Port SMTP"
+                inputMode="numeric"
+                value={port}
+                onChange={(e) => setPort(e.target.value)}
+                className={kelasInput}
+              />
+            </label>
+            <label className="block text-sm">
+              Pengguna SMTP
+              <input
+                aria-label="Pengguna SMTP"
+                autoComplete="off"
+                value={pengguna}
+                onChange={(e) => setPengguna(e.target.value)}
+                className={kelasInput}
+              />
+            </label>
+            <label className="block text-sm">
+              Kata sandi SMTP
+              <input
+                type="password"
+                aria-label="Kata sandi SMTP"
+                autoComplete="new-password"
+                value={kataSandi}
+                onChange={(e) => setKataSandi(e.target.value)}
+                placeholder={
+                  smtpQ.data?.kataSandiTersimpan
+                    ? "Kosongkan bila tidak diganti"
+                    : "Kata sandi aplikasi email"
+                }
+                className={kelasInput}
+              />
+            </label>
+            <label className="block text-sm">
+              Pengirim (From)
+              <input
+                aria-label="Pengirim email"
+                value={pengirim}
+                onChange={(e) => setPengirim(e.target.value)}
+                placeholder="mis. nama@domainmu.id"
+                className={kelasInput}
+              />
+            </label>
+            <label className="block text-sm">
+              Keamanan
+              <select
+                aria-label="Keamanan SMTP"
+                value={keamanan}
+                onChange={(e) =>
+                  setKeamanan(e.target.value as "starttls" | "ssl" | "tanpa")
+                }
+                className={kelasInput}
+              >
+                <option value="starttls">STARTTLS</option>
+                <option value="ssl">SSL</option>
+                <option value="tanpa">Tanpa enkripsi</option>
+              </select>
+            </label>
+          </div>
+          {galat && <PesanGagal pesan={galat} />}
+          {pesan && (
+            <p role="status" className="mt-2 text-sm font-medium text-zamrud">
+              {pesan}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={simpan.isPending}
+            className="mt-4 rounded-lg bg-zamrud-gelap px-5 py-2.5 font-semibold text-di-atas-aksen disabled:opacity-50"
+          >
+            Simpan SMTP
+          </button>
+          <div className="mt-4 flex flex-wrap gap-2 border-t border-garis pt-4">
+            <input
+              type="email"
+              aria-label="Email tujuan tes"
+              value={emailTes}
+              onChange={(e) => setEmailTes(e.target.value)}
+              placeholder="Email tujuan tes"
+              className="min-w-0 flex-1 rounded-md border border-garis bg-lembar px-3 py-2"
+            />
+            <button
+              type="button"
+              disabled={tes.isPending || !emailTes.trim()}
+              onClick={() => {
+                setPesan("");
+                setGalat("");
+                tes.mutate({ ke: emailTes.trim() });
+              }}
+              className="rounded-lg border border-garis px-4 py-2 font-semibold disabled:opacity-50"
+            >
+              Kirim Email Tes
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }
 
