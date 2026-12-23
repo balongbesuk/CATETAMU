@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-23 — Tombol Cek Update Model Gemini
+- **Cek Update Model ([Pengaturan.tsx](client/src/Pengaturan.tsx), [actions.ts](server/src/actions.ts))**: Kartu Gemini AI Studio di Panel Pemilik kini punya tombol ikon **Cek Update Model** yang membaca daftar model resmi Google (ListModels), menampilkan model dipakai vs terbaru kelas cepat (Helium/Hydrogen dikenali), daftar model tersedia, dan peringatan bila model pilihan sudah obsolete. Pemilik yang menentukan: tekan **Pakai …** untuk memilih, atau **Kembali Otomatis**; tidak ada pergantian otomatis.
+- **Runtime OCR ([runtime.ts](standalone/runtime.ts), [server.ts](standalone/server.ts))**: Model pilihan pemilik dicoba lebih dulu saat scan; bila sudah obsolete (404) runtime lanjut ke kandidat berikutnya. Tanpa pilihan, perilaku otomatis lama tetap (flash-lite termurah lebih dulu).
+
 ## 2026-12-09 — Status Kosong di Halaman Keluarga Kini Punya Rumah
 - **Status kosong keluarga**: Pesan kosong di halaman keluarga yang tadinya teks lepas kini tinggal dalam kartu berbingkai seperti bagian lainnya — "Belum ada pencarian." dan "Tidak ditemukan tamu yang cocok" di Cari Tamu, "Belum ada data." di Rangkuman Per Orang, "Belum ada acara." di Beranda/Acara, "Belum ada catatan tamu" di detail acara, "Belum ada keanggotaan" dan "Belum ada anggota" di Akun, "Belum ada data tamu lama" dan "Belum ada tamu undangan" di Undangan Digital, serta "Belum ada baris pada draf ini" di pratinjau scan. Paragraf penjelasan di bawah judul dan teks yang sudah berada dalam kartu tidak diubah.
 

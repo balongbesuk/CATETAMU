@@ -27,6 +27,8 @@ import { dirname, join } from "node:path";
 export type AmbilKunciOcr = () => Promise<{
   kunci: Map<string, string>;
   nonaktif: Set<string>;
+  // Model Gemini pilihan pemilik; null/absen = otomatis.
+  modelGemini?: string | null;
 }>;
 
 interface BarisMentah {
@@ -333,7 +335,6 @@ async function ocrDatalab(
   );
   form.append("page_schema", JSON.stringify(SKEMA_JSON_BARIS));
   form.append("extraction_mode", "balanced");
-  const batas = Date.now() + timeoutMs;
   let respons = await fetchDenganTimeout(
     dasar,
     {
@@ -387,6 +388,7 @@ async function ocrDatalab(
   // status "complete" atau "failed", maksimal timeoutMs sejak awal
   // (default 120 detik), jeda 2 detik. URL pemeriksaan disimpan di
   // variabel karena respons polling tidak mengulanginya.
+  const batas = Date.now() + timeoutMs;
   let urlCek = urlPemeriksaan(json);
   let status = statusDatalab(json);
   let jumlahPoll = 0;
@@ -530,16 +532,26 @@ const MODEL_GEMINI_CADANGAN = [
   "gemini-3.8-flash",
   "gemini-3.6-flash",
   "gemini-3.5-flash-lite",
+  "gemini-helium",
   "gemini-4-hydrogen",
 ];
 
 function skorModelGemini(id: string): number {
   const kecil = id.toLowerCase();
-  if (/tts|embedding|image|audio|live|computer-use|veo/.test(kecil)) return -1;
+  if (/tts|embedding|image|audio|live|computer-use|veo|lyria|robotics/.test(kecil))
+    return -1;
+  if (kecil.includes("preview") || kecil.includes("-exp")) return -1;
   const cocok = kecil.match(/gemini-(\d+)(?:\.(\d+))?/);
   const versi = cocok ? Number(cocok[1]) * 10 + Number(cocok[2] ?? 0) : 0;
   if (kecil.includes("flash-lite")) return 30 + versi;
   if (kecil.includes("flash")) return 20 + versi;
+  // Model bernama baru dikenali sebagai kandidat, tapi tidak jadi
+  // pilihan otomatis utama — pemilik yang menentukan lewat tombol
+  // Cek Update Model di Panel Pemilik.
+  if (kecil === "gemini-helium") return 18;
+  if (kecil.includes("hydrogen")) return 17;
+  if (kecil.includes("neon")) return 16;
+  if (kecil.includes("carbon")) return 15;
   if (kecil.includes("pro")) return 10 + versi;
   return versi;
 }
@@ -645,14 +657,17 @@ async function ocrGemini(
   prompt: string,
   gambar: { dataBase64: string; mimeType: string },
   timeoutMs: number,
+  modelPilihan?: string | null,
 ): Promise<BarisMentah[]> {
   // Pola yang sama seperti Datalab (DATALAB_API_URL): base URL bisa
   // ditimpa env, berguna untuk tes lokal lewat mock maupun bila
   // Google memindah endpoint.
   const dasar =
     process.env.GEMINI_API_URL ?? "https://generativelanguage.googleapis.com";
-  // Model dari env (bila diset pemilik) dicoba dulu, lalu hasil
-  // ListModels, lalu daftar cadangan — semua yang 404 dilewati.
+  // Model pilihan pemilik (tombol Cek Update Model) dicoba dulu,
+  // lalu env, hasil ListModels, dan daftar cadangan — semua yang
+  // 404 (obsolete) dilewati ke kandidat berikutnya.
+  const dariPilihan = (modelPilihan ?? "").trim();
   const dariEnv = (process.env.CATETAMU_MODEL_GEMINI ?? "").trim();
   const dariDaftar = (await daftarModelGemini(kunci, dasar, timeoutMs)) ?? [];
   if (dariDaftar.length === 0) {
@@ -661,6 +676,7 @@ async function ocrGemini(
     );
   }
   const kandidat = [
+    ...(dariPilihan ? [dariPilihan] : []),
     ...(dariEnv ? [dariEnv] : []),
     ...dariDaftar,
     ...MODEL_GEMINI_CADANGAN,
@@ -774,9 +790,15 @@ export function buatInference(ambilKunciOcr: AmbilKunciOcr) {
         throw new Error("Permintaan baca foto tidak membawa gambar.");
       }
       const timeoutMs = (options.timeout_secs ?? 120) * 1000;
-      const { kunci: kunciDb, nonaktif } = await ambilKunciOcr().catch(
-        () => ({ kunci: new Map<string, string>(), nonaktif: new Set<string>() }),
-      );
+      const {
+        kunci: kunciDb,
+        nonaktif,
+        modelGemini,
+      } = await ambilKunciOcr().catch(() => ({
+        kunci: new Map<string, string>(),
+        nonaktif: new Set<string>(),
+        modelGemini: null,
+      }));
       // Penyedia nonaktif dilewati seolah kuncinya tidak ada — berlaku
       // juga untuk kunci dari variabel lingkungan, bukan hanya dari DB.
       const kunciDari = (penyedia: string, env: string | undefined) =>
@@ -806,7 +828,13 @@ export function buatInference(ambilKunciOcr: AmbilKunciOcr) {
       }
       if (gemini) {
         try {
-          const baris = await ocrGemini(gemini, prompt, gambar, timeoutMs);
+          const baris = await ocrGemini(
+            gemini,
+            prompt,
+            gambar,
+            timeoutMs,
+            modelGemini,
+          );
           return options.schema.parse({ rows: baris });
         } catch (e) {
           galat.push(e instanceof Error ? e.message : String(e));

@@ -129,6 +129,7 @@ const db = drizzle(clientDb, { schema });
 async function ambilKunciOcr(): Promise<{
   kunci: Map<string, string>;
   nonaktif: Set<string>;
+  modelGemini: string | null;
 }> {
   const baris = await db.select().from(schema.kredensialOcr);
   const hasil = new Map<string, string>();
@@ -165,7 +166,14 @@ async function ambilKunciOcr(): Promise<{
   } catch {
     // Nilai rusak: anggap tidak ada yang nonaktif.
   }
-  return { kunci: hasil, nonaktif };
+  // Model Gemini pilihan pemilik (tombol Cek Update Model); kosong
+  // berarti otomatis.
+  const barisModel = await db
+    .select()
+    .from(schema.pengaturan)
+    .where(eq(schema.pengaturan.kunci, "model_gemini"));
+  const modelGemini = barisModel[0]?.nilai?.trim() || null;
+  return { kunci: hasil, nonaktif, modelGemini };
 }
 
 const ctx = buatCtx({ db, dirFiles: DIR_FILES, ambilKunciOcr });
@@ -189,6 +197,8 @@ const AKSI_PEMILIK = new Set([
   "saveApiKey",
   "deleteApiKey",
   "setPenyediaOcrAktif",
+  "checkGeminiModels",
+  "setModelGemini",
   "approvePurchaseRequest",
   "rejectPurchaseRequest",
   "grantPlan",
@@ -588,42 +598,24 @@ async function tanganiRingkasanDashboard(
     .reduce((a, b) => a + (b.nominal ?? 0), 0);
 
   const namaKeluarga = new Map(semuaKeluarga.map((k) => [k.id, k.nama]));
-  const catatanPerAcara = new Map<number, { jumlah: number; total: number }>();
-  for (const c of semuaCatatan) {
-    const cur = catatanPerAcara.get(c.acaraId) ?? { jumlah: 0, total: 0 };
-    cur.jumlah += 1;
-    cur.total += c.nominal;
-    catatanPerAcara.set(c.acaraId, cur);
-  }
-  const tamuPerAcara = new Map<number, { total: number; hadir: number; belum: number }>();
-  for (const t of semuaTamuUndangan) {
-    const cur = tamuPerAcara.get(t.acaraId) ?? { total: 0, hadir: 0, belum: 0 };
-    cur.total += 1;
-    if (t.rsvpStatus === "hadir") cur.hadir += 1;
-    else if (t.rsvpStatus === "belum") cur.belum += 1;
-    tamuPerAcara.set(t.acaraId, cur);
-  }
-  const undanganAktifSet = new Set(
-    semuaUndangan.filter((u) => u.aktif).map((u) => u.acaraId),
-  );
   const daftarAcara = [...semuaAcara]
     .sort((a, b) =>
       a.tanggal === b.tanggal ? b.id - a.id : a.tanggal < b.tanggal ? 1 : -1,
     )
     .map((a) => {
-      const cat = catatanPerAcara.get(a.id);
-      const tamu = tamuPerAcara.get(a.id);
+      const catatanAcara = semuaCatatan.filter((c) => c.acaraId === a.id);
+      const tamuAcara = semuaTamuUndangan.filter((t) => t.acaraId === a.id);
       return {
         nama: a.nama,
         tanggal: a.tanggal,
         jenis: a.jenis,
         keluarga: namaKeluarga.get(a.keluargaId) ?? "",
-        jumlahTamu: cat?.jumlah ?? 0,
-        totalNominal: cat?.total ?? 0,
-        undanganAktif: undanganAktifSet.has(a.id),
-        tamuUndangan: tamu?.total ?? 0,
-        rsvpHadir: tamu?.hadir ?? 0,
-        rsvpBelum: tamu?.belum ?? 0,
+        jumlahTamu: catatanAcara.length,
+        totalNominal: catatanAcara.reduce((s, c) => s + c.nominal, 0),
+        undanganAktif: semuaUndangan.some((u) => u.acaraId === a.id && u.aktif),
+        tamuUndangan: tamuAcara.length,
+        rsvpHadir: tamuAcara.filter((t) => t.rsvpStatus === "hadir").length,
+        rsvpBelum: tamuAcara.filter((t) => t.rsvpStatus === "belum").length,
       };
     });
 
@@ -666,14 +658,6 @@ async function tanganiRingkasanDashboard(
 }
 
 // ---------- Server ----------
-
-function dekodePath(raw: string): string | null {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return null;
-  }
-}
 
 const server = createServer(async (req, res) => {
   try {
@@ -773,11 +757,7 @@ const server = createServer(async (req, res) => {
     }
 
     if ((req.method === "GET" || req.method === "HEAD") && path.startsWith("/files/")) {
-      const kunciBerkas = dekodePath(path.slice("/files/".length));
-      if (kunciBerkas === null) {
-        kirimJson(res, 400, { error: "URL tidak valid." });
-        return;
-      }
+      const kunciBerkas = decodeURIComponent(path.slice("/files/".length));
       const bagian = kunciBerkas
         .split("/")
         .filter((b) => b.length > 0 && b !== "." && b !== "..");
@@ -848,12 +828,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (req.method === "GET" || req.method === "HEAD") {
-      const mentah = dekodePath(path);
-      if (mentah === null) {
-        kirimJson(res, 400, { error: "URL tidak valid." });
-        return;
-      }
-      const relatif = normalize(mentah).replace(/^[/\\]+/, "");
+      const relatif = normalize(decodeURIComponent(path)).replace(/^[/\\]+/, "");
       const jalur = join(DIR_PUBLIC, relatif);
       if (
         relatif &&

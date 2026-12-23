@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { RefreshCw } from "lucide-react";
 import { useEffect, useState, type ChangeEvent } from "react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
@@ -381,15 +382,20 @@ function FormulirBeli({
   );
 }
 
+type HasilCekModel = ApiResponse<typeof api, "checkGeminiModels">;
+
 function BagianApiKey({
   item,
+  modelGemini = null,
 }: {
   item: PengaturanData["apiKeys"][number];
+  modelGemini?: string | null;
 }) {
   const queryClient = useQueryClient();
   const [kunciBaru, setKunciBaru] = useState("");
   const [galat, setGalat] = useState("");
   const [sukses, setSukses] = useState("");
+  const [hasilCek, setHasilCek] = useState<HasilCekModel | null>(null);
 
   const simpan = useMutation({
     mutationFn: api.saveApiKey,
@@ -422,6 +428,28 @@ function BagianApiKey({
     },
     onError: (e) =>
       setGalat(e instanceof Error ? e.message : "Status gagal diubah."),
+  });
+  const cekModel = useMutation({
+    mutationFn: api.checkGeminiModels,
+    onSuccess: (d) => setHasilCek(d),
+    onError: (e) =>
+      setGalat(e instanceof Error ? e.message : "Cek update model gagal."),
+  });
+  const pakaiModel = useMutation({
+    mutationFn: api.setModelGemini,
+    onSuccess: (d) => {
+      setSukses(
+        d.modelGemini
+          ? `Model Gemini ditentukan: ${d.modelGemini}.`
+          : "Model Gemini kembali otomatis.",
+      );
+      setHasilCek((prev) =>
+        prev ? { ...prev, modelDipakai: d.modelGemini, usang: false } : prev,
+      );
+      void queryClient.invalidateQueries({ queryKey: ["settings"] });
+    },
+    onError: (e) =>
+      setGalat(e instanceof Error ? e.message : "Model gagal disimpan."),
   });
 
   return (
@@ -493,6 +521,92 @@ function BagianApiKey({
           </button>
         )}
       </div>
+      {item.penyedia === "gemini" && (
+        <div className="mt-3 rounded-lg border border-garis bg-paper p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm">
+              Model dipakai:{" "}
+              <strong>{modelGemini ?? "Otomatis"}</strong>
+              {modelGemini
+                ? " (ditentukan pemilik)"
+                : " (dipilih dari daftar Google tiap scan)"}
+            </p>
+            <button
+              type="button"
+              disabled={cekModel.isPending}
+              onClick={() => {
+                setGalat("");
+                setSukses("");
+                cekModel.mutate({});
+              }}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-garis bg-lembar px-3 py-2 text-sm font-semibold disabled:opacity-50"
+            >
+              <RefreshCw
+                size={16}
+                aria-hidden
+                className={cekModel.isPending ? "animate-spin" : undefined}
+              />
+              {cekModel.isPending ? "Mengecek ke Google…" : "Cek Update Model"}
+            </button>
+          </div>
+          {hasilCek && (
+            <div className="mt-2 text-sm">
+              <p>
+                Terbaru kelas cepat:{" "}
+                <strong>{hasilCek.modelTerbaru ?? "—"}</strong>
+              </p>
+              {hasilCek.usang && (
+                <p className="mt-1 font-semibold text-emas">
+                  Model pilihanmu ({hasilCek.modelDipakai}) sudah obsolete —
+                  tidak ada lagi di daftar Google. Scan tetap jalan memakai
+                  model berikutnya, tapi sebaiknya pilih model lain di bawah.
+                </p>
+              )}
+              <ul className="mt-2 flex flex-col gap-1">
+                {hasilCek.daftar.map((m) => (
+                  <li
+                    key={m}
+                    className="flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <span className="min-w-0 break-all">{m}</span>
+                    <button
+                      type="button"
+                      disabled={pakaiModel.isPending || modelGemini === m}
+                      onClick={() => {
+                        setGalat("");
+                        setSukses("");
+                        pakaiModel.mutate({ model: m });
+                      }}
+                      className="min-h-11 rounded-lg border border-garis bg-lembar px-3 py-1.5 text-sm font-semibold disabled:opacity-50"
+                    >
+                      {modelGemini === m ? "Dipakai" : `Pakai ${m}`}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {modelGemini && (
+                <button
+                  type="button"
+                  disabled={pakaiModel.isPending}
+                  onClick={() => {
+                    setGalat("");
+                    setSukses("");
+                    pakaiModel.mutate({ model: null });
+                  }}
+                  className="mt-2 min-h-11 rounded-lg border border-garis bg-lembar px-3 py-1.5 text-sm disabled:opacity-50"
+                >
+                  Kembali Otomatis
+                </button>
+              )}
+              <p className="mt-2 text-redup">
+                Cek update membaca daftar model resmi Google. Model baru bisa
+                beda harga/kuota, jadi hanya dipakai bila kamu menekan tombol
+                Pakai.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
       {galat && <PesanGagal pesan={galat} />}
       {sukses && (
         <p role="status" className="mt-2 text-sm font-medium text-zamrud">
@@ -748,7 +862,11 @@ export function KunciApiPemilik({ judul = "Kunci API OCR Server" }: { judul?: st
       </p>
       <div className="mt-3 flex flex-col gap-3">
         {pengaturan.data.apiKeys.map((item) => (
-          <BagianApiKey key={item.penyedia} item={item} />
+          <BagianApiKey
+            key={item.penyedia}
+            item={item}
+            modelGemini={pengaturan.data.modelGemini}
+          />
         ))}
       </div>
     </div>
