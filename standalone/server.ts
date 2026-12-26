@@ -34,10 +34,11 @@
 // - Aksi publik: daftar/masuk akun, halaman undangan tamu + RSVP,
 //   daftar template, pengumuman, dan pengaturan umum untuk halaman
 //   depan (harga paket).
-// Bila CATETAMU_KUNCI_PEMILIK kosong/placeholder dan NODE_ENV=production,
-// server MENOLAK start. Mode lokal (semua aksi terbuka seperti di
-// perangkat sendiri) hanya bila dijalankan eksplisit dengan
-// CATETAMU_MODE_LOKAL=1 di mesin sendiri — JANGAN dipakai di internet.
+// Bila CATETAMU_KUNCI_PEMILIK kosong, placeholder contoh, atau kurang
+// dari 32 karakter, server MENOLAK start di lingkungan apa pun. Mode
+// lokal (semua aksi terbuka seperti di perangkat sendiri) hanya bila
+// dijalankan eksplisit dengan CATETAMU_MODE_LOKAL=1 di mesin sendiri —
+// JANGAN dipakai di internet.
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -54,23 +55,27 @@ import { buatCtx } from "./runtime";
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? "127.0.0.1";
-// Placeholder contoh dari repo BUKAN kunci — diperlakukan sebagai kosong.
+// Placeholder contoh dari repo BUKAN kunci, dan kunci pendek ditolak:
+// keduanya diperlakukan sebagai kosong (aturan sama dengan
+// kunciPemilikSah di server/src/actions.ts).
+const PLACEHOLDER_KUNCI_PEMILIK = new Set([
+  "GANTI-DENGAN-KUNCI-RAHASIA-PEMILIK",
+  "ganti-dengan-kunci-acak-minimal-16-karakter",
+  "ganti-dengan-kunci-acak-minimal-32-karakter",
+]);
+const KUNCI_MENTAH = process.env.CATETAMU_KUNCI_PEMILIK ?? "";
 const KUNCI_PEMILIK =
-  (process.env.CATETAMU_KUNCI_PEMILIK ?? "") ===
-  "GANTI-DENGAN-KUNCI-RAHASIA-PEMILIK"
-    ? ""
-    : (process.env.CATETAMU_KUNCI_PEMILIK ?? "");
+  KUNCI_MENTAH.length >= 32 && !PLACEHOLDER_KUNCI_PEMILIK.has(KUNCI_MENTAH)
+    ? KUNCI_MENTAH
+    : "";
 const MODE_LOKAL = process.env.CATETAMU_MODE_LOKAL === "1";
-// NODE_ENV dibaca lewat kunci dinamis: bundler Bun mengganti
-// process.env.NODE_ENV dengan nilai saat build dan menghapus cabang
-// yang jadi mati — guard ini akan hilang dari dist/server.mjs bila
-// dibaca langsung. Dengan kunci dinamis, nilai runtime tetap dipakai.
-const LINGKUNGAN = process.env[`NODE_${"ENV"}`] ?? "";
-// Fail-open dilarang: di production tanpa kunci pemilik, server tidak
-// boleh start dan membuka semua aksi ke internet.
-if (LINGKUNGAN === "production" && !KUNCI_PEMILIK && !MODE_LOKAL) {
+// Fail-open dilarang di lingkungan apa pun: tanpa kunci pemilik yang
+// sah, server hanya boleh jalan bila mode lokal diminta eksplisit
+// (CATETAMU_MODE_LOKAL=1, mesin sendiri) — menjalankan manual tanpa
+// kunci tidak lagi membuka semua aksi.
+if (!KUNCI_PEMILIK && !MODE_LOKAL) {
   console.error(
-    "[catetamu] CATETAMU_KUNCI_PEMILIK kosong di production — server tidak dijalankan. Isi kunci pemilik, atau jalankan eksplisit dengan CATETAMU_MODE_LOKAL=1 di mesin sendiri.",
+    "[catetamu] CATETAMU_KUNCI_PEMILIK kosong, placeholder contoh, atau kurang dari 32 karakter — server tidak dijalankan. Isi kunci acak minimal 32 karakter, atau jalankan eksplisit dengan CATETAMU_MODE_LOKAL=1 di mesin sendiri.",
   );
   process.exit(1);
 }

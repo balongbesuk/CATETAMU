@@ -1,7 +1,7 @@
 // Migrasi database SQLite lokal untuk CATETAMU versi mandiri.
 //
 // Menjalankan berkas SQL di folder drizzle/ pada akar repositori
-// (0001_initial sampai 0011_token_reset_sandi) secara berurutan
+// (0001_initial sampai 0012_ledger_pemakaian_ocr) secara berurutan
 // ke berkas SQLite lokal. Migrasi yang sudah diterapkan dicatat di
 // tabel __catetamu_migrasi agar aman dijalankan berulang kali setiap
 // server dinyalakan — data yang sudah ada tidak pernah ditimpa.

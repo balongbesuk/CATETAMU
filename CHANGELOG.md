@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-27 — Lima Perbaikan Keamanan (Review Goldfish)
+- **Asal tautan reset dari server**: Tautan reset kata sandi kini dibangun dari `CATETAMU_URL_PUBLIK` di konfigurasi server, tidak pernah dari alamat kiriman peramban — email resmi tidak lagi bisa diarahkan ke domain penyerang. Belum diatur = email reset tidak dikirim (balasan tetap generik).
+- **Kunci pemilik ditegakkan**: Placeholder contoh (termasuk dari `.env.example`) dan kunci kurang dari 32 karakter ditolak; server menolak berjalan di lingkungan apa pun tanpa kunci yang sah, kecuali mode lokal eksplisit `CATETAMU_MODE_LOKAL=1` di mesin sendiri. Menjalankan manual tanpa kunci tidak lagi membuka semua aksi.
+- **Kuota OCR append-only (migrasi `0012_ledger_pemakaian_ocr`)**: Setiap panggilan OCR berbayar dicatat di ledger `pemakaian_ocr` sebagai reservasi atomik sebelum OCR dipanggil; membuang draf/menghapus acara tidak mengembalikan kuota, dan scan paralel tidak sama-sama lolos batas. Scan lama terhitung lewat backfill migrasi. OCR yang gagal total ditandai `gagal` dan tidak terhitung kuota.
+- **Baca ulang dari foto tersimpan**: `reextractDraft` membaca foto milik draf dari penyimpanan server (bukan kiriman klien) dan terhitung kuota yang sama seperti scan baru.
+- **Token undangan digital diperpanjang**: Bagian acak token baru 12 karakter (sebelumnya akhiran 4 karakter sesudah slug judul). Token lama yang sudah beredar tetap berlaku dan ditampilkan apa adanya; membuat ulang tautan menaikkannya ke format baru.
+- **Keluarga dinonaktifkan = sesi dicabut**: `setFamilyStatus` mencabut seluruh sesi login keluarga saat itu juga, dan sesi keluarga nonaktif tidak lagi dikenali.
+- **Tes**: `standalone/keamanan.test.ts` (bun:test, SQLite in-memory) untuk kelima perbaikan di atas.
+- **Koreksi changelog**: Entri 2026-12-09 "Migrasi Atomik", "GitHub Actions CI", dan sebagian "Audit Keamanan…" di bawah ternyata tidak ada di kode yang terbit (tidak ada modularisasi `server/src/inti.ts` dkk., tidak ada workflow CI, migrasi dijalankan per pernyataan, redaksi aksi publik dan atomisitas `confirmScan`/`approvePurchaseRequest` belum ada) — entri-entri itu ditandai terkoreksi, bukan dihapus diam-diam. Pencabutan sesi keluarga nonaktif dari entri itu baru benar-benar ada mulai perbaikan ini.
+
 ## 2026-12-23 — Lupa Kata Sandi lewat Email
 - **Reset kata sandi ([Akun.tsx](client/src/Akun.tsx), [Beranda.tsx](client/src/Beranda.tsx), [App.tsx](client/src/App.tsx), [actions.ts](server/src/actions.ts))**: Tautan **Lupa kata sandi?** di form Masuk mengirim email berisi tautan reset sekali pakai berlaku 60 menit (`#reset-sandi=TOKEN`); hanya hash token yang disimpan (migrasi `0011_token_reset_sandi`), maksimal 3 permintaan per akun per jam, balasan selalu generik anti-enumerasi, dan setelah reset semua sesi login dicabut.
 - **SMTP pemilik ([Pengaturan.tsx](client/src/Pengaturan.tsx))**: Kartu **Email (SMTP) untuk Reset Kata Sandi** di Panel Pemilik → Pengaturan — host, port, pengguna, kata sandi (terenkripsi, tidak pernah ditampilkan kembali), pengirim, keamanan STARTTLS/SSL/tanpa, plus Kirim Email Tes. Pengiriman memakai nodemailer; tanpa SMTP terkonfigurasi tidak ada email terkirim.
@@ -23,11 +33,11 @@
 - **Catatan Tindakan Pemilik ([Pemilik.tsx](client/src/Pemilik.tsx))**: Log yang tadinya baris teks polos tanpa wadah kini tinggal dalam kartu berbingkai seperti kartu keluarga — tiap entri jadi baris rapi dengan tanggal sendiri, nama tindakan tebal, dan rincian di bawahnya. Kode tindakan (`hapus_keluarga`, dsb.) ditampilkan sebagai label yang bisa dibaca.
 - **Kolom Alasan ([Pemilik.tsx](client/src/Pemilik.tsx))**: Kolom Alasan kini selebar kartu di baris sendiri, tombol-tombol tindakan di baris bawahnya — sebelumnya kolomnya kejepit satu kata per baris di lebar ~1000px karena berbagi baris dengan tombol.
 
-## 2026-12-09 — Migrasi Atomik & Pembersihan Impor Server
+## 2026-12-09 — Migrasi Atomik & Pembersihan Impor Server *(terkoreksi 2026-12-27: tidak ada di kode yang terbit)*
 - **Migrasi SQLite Atomik ([standalone/migrate.ts](standalone/migrate.ts))**: Setiap berkas migrasi kini dijalankan beserta pencatatan `__catetamu_migrasi` dalam satu `client.batch(..., "write")` agar tidak meninggalkan tabel setengah termigrasi bila proses berhenti di tengah jalan.
 - **Pembersihan Impor ([server/src/inti.ts](server/src/inti.ts))**: Menghapus 6 impor yang tidak terpakai setelah pemecahan `actions.ts`.
 
-## 2026-12-09 — GitHub Actions CI
+## 2026-12-09 — GitHub Actions CI *(terkoreksi 2026-12-27: workflow tidak ada di repo)*
 - **Workflow CI ([.github/workflows/ci.yml](.github/workflows/ci.yml))**: Menambahkan pipeline otomatis pada push/PR ke `main` untuk menjalankan `bun install --frozen-lockfile`, `bun run setup`, `bun test`, dan `bun run build` di folder `standalone/`.
 
 ## 2026-12-09 — Polesan UI (`unslop`) & Modern Web Guidance
@@ -41,7 +51,7 @@
 - **Detail Acara & Modal ([Acara.tsx](client/src/Acara.tsx), [ScanFlow.tsx](client/src/ScanFlow.tsx))**: `Daftar Tamu` dipindah ke atas `Undang Anggota` / `Undangan Digital`, `Ubah Acara` dibuka sebagai modal, tombol tutup ganda pada modal `Pindai Foto` & `Tambah Data Manual` dihapus, tombol aksi utama ponsel tetap 1 baris, dan query acara yang dihapus dibersihkan agar tidak memicu refetch `400`.
 - **Dashboard, Copy & Placeholder ([App.tsx](client/src/App.tsx), [Akun.tsx](client/src/Akun.tsx), [Pengaturan.tsx](client/src/Pengaturan.tsx), [Undangan.tsx](client/src/Undangan.tsx))**: Duplikat tombol aksi di kartu `Daftar Tamu` dihapus, tombol `+ Acara Baru` ditambahkan pada kondisi 0 acara, placeholder pencarian/kode undangan/nominal dirapikan agar tidak terpotong di 390px, dan istilah teknis internal (`template pemilik server`, `API key OCR`) dibersihkan.
 
-## 2026-12-09 — Audit Keamanan, Atomisitas, Performa, dan Modularisasi Server
+## 2026-12-09 — Audit Keamanan, Atomisitas, Performa, dan Modularisasi Server *(terkoreksi 2026-12-27: sebagian besar belum ada di kode; lihat catatan koreksi di entri 2026-12-27)*
 
 ### Perbaikan Keamanan & Integritas Data
 - **Redaksi aksi publik (`getSettings`, `getAnnouncements`)**: Pemanggil anonim pada mode server publik tidak lagi menerima data `keluarga` bawaan (`scanTerpakai`, `langganan`, samaran kunci OCR, maupun pengumuman khusus keluarga/paket tertentu).

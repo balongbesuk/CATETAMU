@@ -14,7 +14,7 @@ Dokumentasi produk lengkap tersedia pada [`docs/PRD.md`](docs/PRD.md) (PRD v1.9;
 - **Deteksi duplikat**: foto yang sama tidak dibaca ulang; baris dengan Nama, Alamat, dan Nominal yang sama diperiksa sebelum disimpan; isi yang mirip pada lebih dari 10 baris memunculkan peringatan.
 - **Undangan digital**: undangan dari templat, dibagikan melalui kode WhatsApp, dengan RSVP tanpa akun. Tamu undangan dapat ditautkan ke catatan buku tamu setelah acara.
 - **Ekspor**: data dapat diekspor ke Excel, PDF, dan CSV.
-- **Paket berbayar**: paket sekali pakai, bulanan, atau tahunan, dibeli melalui transfer bank dengan verifikasi manual oleh pemilik aplikasi. Pengguna gratis mengatur kunci OCR sendiri; pengguna berbayar memakai kunci OCR server. Data tetap tersimpan setelah masa paket berakhir.
+- **Paket berbayar**: paket sekali pakai, bulanan, atau tahunan, dibeli melalui transfer bank dengan verifikasi manual oleh pemilik aplikasi. Pemindaian memakai kunci OCR server yang diatur pemilik aplikasi, dibatasi kuota halaman gratis per keluarga. Data tetap tersimpan setelah masa paket berakhir.
 - **Keluarga terpisah**: setiap keluarga memiliki data tersendiri. Anggota keluarga diundang per acara melalui kode undangan dan hanya dapat mengubah data yang diinputnya sendiri.
 - **Gerbang masuk tunggal**: pengguna yang belum masuk diarahkan ke satu halaman Masuk. Setelah masuk, seluruh menu dapat dibuka tanpa diminta masuk berulang kali.
 - **Menu terpisah**: pemilik aplikasi hanya melihat menu pemilik; pengguna keluarga hanya melihat menu keluarga.
@@ -66,11 +66,11 @@ bun install
 bun run build
 ```
 
-Basis data SQLite lokal (`standalone/data/catetamu.db`) dibuat dan migrasinya (0001–0010) diterapkan secara otomatis saat server pertama kali dijalankan.
+Basis data SQLite lokal (`standalone/data/catetamu.db`) dibuat dan migrasinya (0001–0012) diterapkan secara otomatis saat server pertama kali dijalankan.
 
 ### 4. Atur kunci pemilik
 
-Pada `standalone/ecosystem.config.cjs`, isi `CATETAMU_KUNCI_PEMILIK` dengan kunci acak (minimal 16 karakter):
+Pada `standalone/ecosystem.config.cjs`, isi `CATETAMU_KUNCI_PEMILIK` dengan kunci acak (minimal 32 karakter; server menolak berjalan dengan kunci contoh atau yang lebih pendek):
 
 ```bash
 openssl rand -hex 24
@@ -105,12 +105,12 @@ Bila belum punya tunnel, buat dulu di Cloudflare: Zero Trust → Networks → Tu
 ### 7. Atur kunci pemindaian foto
 
 1. Isi kunci pemilik di formulir halaman Masuk satu kali pada peramban yang sama.
-2. Buka Panel Pemilik → Kunci API OCR Server, lalu isi kunci Datalab. Kunci server ini dipakai pengguna berbayar; pengguna gratis mengisi kunci sendiri di Pengaturan → API Key OCR. Kunci tidak ditulis pada kode, konfigurasi, atau commit.
-3. Pindai satu halaman buku tamu untuk menguji. Tanpa kunci server, pemindaian pengguna berbayar akan gagal.
+2. Buka Panel Pemilik → Kunci API OCR Server, lalu isi kunci Datalab. Kunci server ini dipakai seluruh pemindaian; pengguna gratis dibatasi kuota halaman, pengguna berbayar tanpa batas kuota selama paket aktif. Kunci tidak ditulis pada kode, konfigurasi, atau commit.
+3. Pindai satu halaman buku tamu untuk menguji. Tanpa kunci server, pemindaian akan gagal.
 
 ### 8. Atur email (SMTP) untuk lupa kata sandi
 
-Tanpa langkah ini, tautan reset kata sandi tidak terkirim (pengguna tetap melihat pesan generik yang sama).
+Tanpa langkah ini, tautan reset kata sandi tidak terkirim (pengguna tetap melihat pesan generik yang sama). Selain SMTP, isi `CATETAMU_URL_PUBLIK` di `ecosystem.config.cjs` dengan alamat publik aplikasi (mis. `https://catetamu.domain-anda.id`) lalu jalankan ulang PM2 — tautan reset dibangun dari konfigurasi server ini, tidak pernah dari alamat yang dikirim peramban.
 
 1. Buka Panel Pemilik → Pengaturan → kartu **Email (SMTP) untuk Reset Kata Sandi**.
 2. Isi host, port, pengguna, kata sandi, pengirim, dan keamanan, lalu **Simpan SMTP**. Contoh Gmail: host `smtp.gmail.com`, port `587`, keamanan STARTTLS, pengguna alamat Gmail, kata sandi **aplikasi** Gmail (bukan kata sandi akun), pengirim alamat Gmail yang sama.
@@ -140,7 +140,7 @@ Cadangan: salin folder `standalone/data/` secara berkala. Folder tersebut berisi
 | Halaman tidak tampil atau tunnel error | Periksa apakah ingress tunnel telah ditambahkan (Langkah 6) dan `pm2 status` menunjukkan `online`. |
 | 502 Bad Gateway | Periksa `pm2 logs catetamu`; pastikan PORT pada PM2 sama dengan service tunnel (8787). |
 | "Aplikasi web belum dibangun" | Jalankan `bun run build` pada direktori `standalone/`. |
-| Pemindaian selalu gagal | Periksa apakah kunci Datalab telah diatur (Pengaturan → API Key OCR untuk pengguna gratis; Panel Pemilik → Kunci API OCR Server untuk pengguna berbayar); periksa `pm2 logs catetamu` untuk penyebabnya. |
+| Pemindaian selalu gagal | Periksa apakah kunci Datalab telah diatur (Panel Pemilik → Kunci API OCR Server); periksa `pm2 logs catetamu` untuk penyebabnya. |
 | Terlalu banyak percobaan masuk | Tunggu beberapa menit, lalu coba lagi. |
 | Panel Pemilik 403 | Isi kunci pemilik di formulir halaman Masuk pada peramban yang sama; setelah mengubah kunci di `ecosystem.config.cjs`, jalankan `pm2 delete catetamu` lalu `pm2 start ecosystem.config.cjs` dan `pm2 save` — `pm2 restart` biasa (termasuk `--update-env`) tidak selalu mengambil nilai kunci yang baru. |
 | `bun` tidak dikenal | Gunakan jalur lengkap ke biner Bun, atau buka ulang terminal. |
@@ -148,6 +148,6 @@ Cadangan: salin folder `standalone/data/` secara berkala. Folder tersebut berisi
 ## Teknologi
 
 - Antarmuka: React 19 dan TypeScript, Tailwind CSS 4 (`client/`).
-- Server: aksi bertipe dengan Zod, SQLite melalui Drizzle ORM (`server/`, migrasi `drizzle/` 0001–0010), dijalankan PM2 dengan Node. Versi mandiri: `standalone/`.
+- Server: aksi bertipe dengan Zod, SQLite melalui Drizzle ORM (`server/`, migrasi `drizzle/` 0001–0012), dijalankan PM2 dengan Node. Versi mandiri: `standalone/`.
 - Ekspor: ExcelJS dan pdf-lib.
 - Bahasa antarmuka: Indonesia; nominal dalam Rupiah.

@@ -21,7 +21,7 @@ type ActionsModule,
 type Ctx,
 type SpaceDb,
 } from "@hatch/space-sdk";
-import { and, asc, desc, eq, gte, inArray, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import nodemailer from "nodemailer";
 import * as schema from "./schema";
 import {
@@ -831,10 +831,19 @@ async function scanTerpakai(
   db: Db,
   keluargaId: number = KELUARGA,
 ): Promise<number> {
+  // Dari ledger pemakaian OCR (append-only), BUKAN jumlah baris
+  // hasil_scan: membuang draf / menghapus acara tidak mengembalikan
+  // kuota. Reservasi yang masih berjalan ikut terhitung agar scan
+  // paralel tidak sama-sama lolos pemeriksaan kuota.
   const rows = await db
-    .select()
-    .from(schema.hasilScan)
-    .where(eq(schema.hasilScan.keluargaId, keluargaId));
+    .select({ id: schema.pemakaianOcr.id })
+    .from(schema.pemakaianOcr)
+    .where(
+      and(
+        eq(schema.pemakaianOcr.keluargaId, keluargaId),
+        inArray(schema.pemakaianOcr.status, ["direservasi", "selesai"]),
+      ),
+    );
   return rows.length;
 }
 
@@ -916,6 +925,61 @@ async function paketBerlakuUntukAcara(
         (r.acaraId === null || r.acaraId === acaraId),
     ) ?? null
   );
+}
+
+/**
+ * Reservasi satu slot kuota OCR secara atomik: baris ledger hanya
+ * tersisip bila pemakaian terhitung masih di bawah batas gratis,
+ * atau keluarga punya paket berbayar yang berlaku untuk acara ini
+ * (paket tidak membatasi jumlah scan). Pemeriksaan + penyisipan satu
+ * pernyataan SQL, jadi scan paralel tidak bisa sama-sama lolos.
+ * Mengembalikan id ledger, atau null bila kuota habis.
+ */
+export async function reservasiKuotaOcr(
+  db: Db,
+  input: {
+    keluargaId: number;
+    acaraId: number;
+    scanId?: number | null;
+    jenis: "scan" | "baca_ulang";
+  },
+): Promise<number | null> {
+  const batas = await batasScanGratis(db);
+  const berlaku = await paketBerlakuUntukAcara(
+    db,
+    input.acaraId,
+    input.keluargaId,
+  );
+  const sekarang = Date.now();
+  const rows = await db.all<{ id: number }>(sql`
+    INSERT INTO pemakaian_ocr
+      (keluarga_id, acara_id, scan_id, jenis, status, created_at)
+    SELECT ${input.keluargaId}, ${input.acaraId}, ${input.scanId ?? null},
+           ${input.jenis}, 'direservasi', ${sekarang}
+    WHERE ${berlaku ? 1 : 0} = 1
+       OR (SELECT COUNT(*) FROM pemakaian_ocr
+            WHERE keluarga_id = ${input.keluargaId}
+              AND status IN ('direservasi', 'selesai')) < ${batas}
+    RETURNING id
+  `);
+  return rows[0]?.id ?? null;
+}
+
+/** Menandai reservasi OCR selesai/gagal; baris ledger tidak dihapus. */
+async function selesaikanReservasiOcr(
+  db: Db,
+  ledgerId: number,
+  status: "selesai" | "gagal",
+  scanId?: number,
+): Promise<void> {
+  await db
+    .update(schema.pemakaianOcr)
+    .set({
+      status,
+      selesaiPada: new Date(),
+      ...(scanId !== undefined ? { scanId } : {}),
+    })
+    .where(eq(schema.pemakaianOcr.id, ledgerId));
 }
 
 /**
@@ -1110,19 +1174,40 @@ async function sha256Hex(teks: string): Promise<string> {
 // dibuka — pulihkan nilai lama sebelum rotasi, atau simpan ulang kunci
 // OCR dan buat ulang tautan undangan digital.
 
-/** Kunci pemilik dari env (kosong bila tidak diset / placeholder). */
-function kunciPemilikEnv(): string {
+/** Panjang minimum kunci pemilik yang diterima server. */
+export const PANJANG_MIN_KUNCI_PEMILIK = 32;
+
+/** Placeholder contoh dari repo — bukan kunci, selalu ditolak. */
+const PLACEHOLDER_KUNCI_PEMILIK = new Set([
+  "GANTI-DENGAN-KUNCI-RAHASIA-PEMILIK",
+  "ganti-dengan-kunci-acak-minimal-16-karakter",
+  "ganti-dengan-kunci-acak-minimal-32-karakter",
+]);
+
+/** Kunci pemilik sah: bukan placeholder contoh dan cukup panjang. */
+export function kunciPemilikSah(nilai: string): boolean {
+  return (
+    nilai.length >= PANJANG_MIN_KUNCI_PEMILIK &&
+    !PLACEHOLDER_KUNCI_PEMILIK.has(nilai)
+  );
+}
+
+function envServer(): Record<string, string | undefined> | undefined {
   try {
-    const env = (
+    return (
       globalThis as unknown as {
         process?: { env?: Record<string, string | undefined> };
       }
     ).process?.env;
-    const nilai = env?.CATETAMU_KUNCI_PEMILIK ?? "";
-    return nilai === "GANTI-DENGAN-KUNCI-RAHASIA-PEMILIK" ? "" : nilai;
   } catch {
-    return "";
+    return undefined;
   }
+}
+
+/** Kunci pemilik dari env (kosong bila tidak diset / tidak sah). */
+function kunciPemilikEnv(): string {
+  const nilai = envServer()?.CATETAMU_KUNCI_PEMILIK ?? "";
+  return kunciPemilikSah(nilai) ? nilai : "";
 }
 
 async function kunciAesDariRahasia(rahasia: string): Promise<CryptoKey> {
@@ -1422,10 +1507,19 @@ async function hashTokenReset(token: string): Promise<string> {
 }
 
 /**
- * Asal tautan reset dari klien (window.location.origin). Hanya
- * http/https polos yang diterima — tanpa kredensial, path, query,
- * atau hash — agar tautan tidak bisa diarahkan ke tempat aneh.
+ * Asal tautan reset HANYA dari konfigurasi server
+ * (CATETAMU_URL_PUBLIK), tidak pernah dari klien: asal kiriman klien
+ * dapat diarahkan penyerang ke domainnya sendiri sehingga email
+ * resmi membawa token reset asli ke situs penyerang. Belum diatur =
+ * null, dan email reset tidak dikirim (balasan tetap generik).
+ * Hanya http/https polos yang diterima — tanpa kredensial, path,
+ * query, atau hash.
  */
+export function asalPublikServer(): string | null {
+  const mentah = envServer()?.CATETAMU_URL_PUBLIK?.trim() ?? "";
+  return mentah ? asalSah(mentah) : null;
+}
+
 function asalSah(asal: string): string | null {
   try {
     const url = new URL(asal.trim());
@@ -1441,11 +1535,12 @@ function asalSah(asal: string): string | null {
 
 const ABJAD_TOKEN_UNDANGAN = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-/** Panjang token tautan undangan yang baru: pendek dan mudah dibaca. */
-const PANJANG_TOKEN_UNDANGAN = 8;
-
-/** Panjang akhiran acak pada token yang mengikuti judul acara. */
-const PANJANG_AKHIRAN_TOKEN_JUDUL = 4;
+/**
+ * Panjang bagian acak token tautan undangan yang baru (dengan maupun
+ * tanpa awalan judul): 12 karakter dari abjad 31 ≈ 59 bit — tebakan
+ * acak tidak lagi berpeluang mengenai salah satu token tamu.
+ */
+const PANJANG_TOKEN_UNDANGAN = 12;
 
 /**
  * Kata judul yang dilewati saat membentuk awalan token — kata umum
@@ -1489,7 +1584,7 @@ function slugJudulAcara(judul: string): string {
 }
 
 /** Menurunkan token utuh satu tautan undangan dari id + versinya. */
-async function turunkanTokenUndangan(
+export async function turunkanTokenUndangan(
   db: Db,
   jenis: "u" | "t",
   id: number,
@@ -1504,13 +1599,13 @@ async function turunkanTokenUndangan(
     const byte = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
     token += ABJAD_TOKEN_UNDANGAN[byte % ABJAD_TOKEN_UNDANGAN.length] ?? "A";
   }
-  // Dengan awalan judul, hanya 4 karakter acak yang dipakai sebagai
-  // akhiran (mis. "KHITAN-VIRZA-7X2K"); tanpa awalan, token acak utuh.
-  return awalan ? `${awalan}-${token.slice(0, PANJANG_AKHIRAN_TOKEN_JUDUL)}` : token;
+  // Dengan awalan judul, bagian acak penuh menjadi akhiran
+  // (mis. "KHITAN-VIRZA-7X2K9M4P8Q3R"); tanpa awalan, token acak utuh.
+  return awalan ? `${awalan}-${token}` : token;
 }
 
 /** Hash token sebagaimana tersimpan di basis data (untuk pencarian). */
-async function hashTokenUndangan(tokenMasukan: string): Promise<string> {
+export async function hashTokenUndangan(tokenMasukan: string): Promise<string> {
   const bersih = tokenMasukan.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
   return sha256Hex(`token-undangan:${bersih}`);
 }
@@ -1554,11 +1649,13 @@ async function tokenUndanganAcaraTampil(
 /**
  * Token untuk ditampilkan/disalin pemilik: undangan baru menampilkan
  * token mengikuti judul acara (awalan yang dibekukan saat token
- * dibuat); undangan lama tanpa awalan menampilkan token 8 karakter,
- * dan yang lebih lama lagi token 24 karakter lamanya. Tanpa rantai
- * ini, token lama yang ditampilkan akan terpotong dan tautannya mati.
+ * dibuat, akhiran acak 12 karakter). Token lama yang sudah beredar
+ * (akhiran 4 karakter, token polos 8 karakter, atau token 24 karakter
+ * paling lama) tetap dikenali dan ditampilkan apa adanya agar
+ * tautannya tidak mati; membuat ulang tautan menaikkannya ke format
+ * baru. Tanpa rantai ini, token lama yang ditampilkan akan terpotong.
  */
-async function tokenUndanganTampil(
+export async function tokenUndanganTampil(
   db: Db,
   jenis: "u" | "t",
   id: number,
@@ -1566,15 +1663,24 @@ async function tokenUndanganTampil(
   hashTersimpan: string,
   awalan: string | null,
 ): Promise<string> {
-  if (awalan) {
-    const berjudul = await turunkanTokenUndangan(db, jenis, id, versi, awalan);
-    if ((await hashTokenUndangan(berjudul)) === hashTersimpan) {
-      return berjudul;
-    }
+  const kandidat: Array<[string | null, number]> = awalan
+    ? [
+        [awalan, PANJANG_TOKEN_UNDANGAN],
+        [awalan, 4], // akhiran lama sebelum diperpanjang
+        [null, PANJANG_TOKEN_UNDANGAN],
+        [null, 8],
+        [null, 24],
+      ]
+    : [
+        [null, PANJANG_TOKEN_UNDANGAN],
+        [null, 8],
+        [null, 24],
+      ];
+  for (const [aw, panjang] of kandidat) {
+    const token = await turunkanTokenUndangan(db, jenis, id, versi, aw, panjang);
+    if ((await hashTokenUndangan(token)) === hashTersimpan) return token;
   }
-  const baru = await turunkanTokenUndangan(db, jenis, id, versi);
-  if ((await hashTokenUndangan(baru)) === hashTersimpan) return baru;
-  return turunkanTokenUndangan(db, jenis, id, versi, null, 24);
+  return turunkanTokenUndangan(db, jenis, id, versi, awalan);
 }
 
 /**
@@ -2028,7 +2134,7 @@ function adalahGambarJpegAtauPng(bytes: Buffer, mimeType: string): boolean {
   return false;
 }
 
-async function penggunaDariSesi(
+export async function penggunaDariSesi(
   db: Db,
   tokenSesi?: string,
 ): Promise<PenggunaRow | null> {
@@ -2041,6 +2147,14 @@ async function penggunaDariSesi(
     .where(eq(schema.pengguna.id, sesi.penggunaId));
   const p = rows[0];
   if (!p) return null;
+  // Keluarga yang dinonaktifkan: sesi lama tidak lagi berkuasa,
+  // bukan hanya login baru yang ditolak. (setFamilyStatus juga
+  // mencabut baris sesinya; pemeriksaan ini pertahanan berlapis.)
+  const kel = await db
+    .select({ status: schema.keluarga.status })
+    .from(schema.keluarga)
+    .where(eq(schema.keluarga.id, p.keluargaId));
+  if (kel[0]?.status === "dinonaktifkan") return null;
   return { id: p.id, nama: p.nama, email: p.email, keluargaId: p.keluargaId };
 }
 
@@ -3206,39 +3320,37 @@ export const Actions = {
 
       const sidikJari = hashFoto(args.dataBase64);
       const fotoSama = await cariFotoSama(db, sidikJari, kid);
-      const [terpakai, batas] = await Promise.all([
-        scanTerpakai(db, kid),
-        batasScanGratis(db),
-      ]);
+      const batas = await batasScanGratis(db);
       if (fotoSama && !args.abaikanFotoSama) {
         // Foto yang sama persis sudah pernah dipindai: jangan baca ulang
         // dan jangan pakai kuota halaman scan.
         return {
           scanId: null,
           fotoUrl: null,
-          scanTerpakai: terpakai,
+          scanTerpakai: await scanTerpakai(db, kid),
           batasScanGratis: batas,
           baris: [],
           duplikatFoto: fotoSama,
         };
       }
-      if (terpakai >= batas) {
-        // Kuota gratis habis: scan tetap boleh bila ada paket berbayar
-        // yang sedang berlaku untuk acara ini (paket global, atau paket
-        // sekali pakai yang terikat pada acara ini). Data lama tidak
-        // pernah terpengaruh — yang berhenti hanya scan baru.
-        const berlaku = await paketBerlakuUntukAcara(db, args.acaraId, kid);
-        if (!berlaku) {
-          throw new Error(
-            `Batas halaman scan gratis (${batas} halaman) sudah tercapai dan belum ada paket berbayar yang aktif untuk acara ini. Beli paket di menu Pengaturan → Paket Berbayar — bayar via transfer bank, lalu paket diaktifkan setelah pemilik aplikasi memverifikasi — atau lanjutkan dengan Tambah Manual.`,
-          );
-        }
-      }
-
       const blobKey = `scan/${Date.now()}-${tokenAcak(8)}`;
       const bytes = Buffer.from(args.dataBase64, "base64");
       if (!adalahGambarJpegAtauPng(bytes, args.mimeType)) {
         throw new Error("Format foto harus JPG atau PNG.");
+      }
+      // Reservasi kuota atomik di ledger SEBELUM OCR berbayar dipanggil:
+      // scan paralel tidak sama-sama lolos, dan baris ledger tidak
+      // hilang saat draf/acara dihapus. Kuota gratis habis: scan tetap
+      // boleh bila ada paket berbayar yang berlaku untuk acara ini.
+      const ledgerId = await reservasiKuotaOcr(db, {
+        keluargaId: kid,
+        acaraId: args.acaraId,
+        jenis: "scan",
+      });
+      if (ledgerId === null) {
+        throw new Error(
+          `Batas halaman scan gratis (${batas} halaman) sudah tercapai dan belum ada paket berbayar yang aktif untuk acara ini. Beli paket di menu Pengaturan → Paket Berbayar — bayar via transfer bank, lalu paket diaktifkan setelah pemilik aplikasi memverifikasi — atau lanjutkan dengan Tambah Manual.`,
+        );
       }
       await ctx.blobs.put(blobKey, bytes, { contentType: args.mimeType });
 
@@ -3246,6 +3358,9 @@ export const Actions = {
       try {
         barisBersih = await ekstrakBarisFoto(ctx, args.dataBase64, args.mimeType);
       } catch (e) {
+        // OCR gagal total: reservasi ditandai gagal dan tidak
+        // terhitung kuota (baris ledger tetap ada sebagai catatan).
+        await selesaikanReservasiOcr(db, ledgerId, "gagal");
         await ctx.blobs.delete(blobKey);
         // Sebab asli (mis. key OCR belum diatur / semua jalur OCR gagal)
         // diteruskan apa adanya supaya pengguna tahu kenapa, bukan pesan
@@ -3269,9 +3384,11 @@ export const Actions = {
         .returning({ id: schema.hasilScan.id });
       const scan = scanRows[0];
       if (!scan) {
+        await selesaikanReservasiOcr(db, ledgerId, "gagal");
         await ctx.blobs.delete(blobKey);
         throw new Error("Hasil scan gagal disimpan sebagai draf.");
       }
+      await selesaikanReservasiOcr(db, ledgerId, "selesai", scan.id);
       // Baris draf disimpan di server sejak sekarang, agar draf dapat
       // ditutup dan dibuka lagi kapan pun sebelum dikonfirmasi.
       await simpanBarisDraf(db, scan.id, barisBersih, kid);
@@ -3288,7 +3405,7 @@ export const Actions = {
       return {
         scanId: scan.id,
         fotoUrl,
-        scanTerpakai: terpakai + 1,
+        scanTerpakai: await scanTerpakai(db, kid),
         batasScanGratis: batas,
         baris,
         duplikatFoto: fotoSama,
@@ -3387,19 +3504,16 @@ export const Actions = {
 
   reextractDraft: defineAction({
     description:
-      "Membaca ulang foto tersimpan dari sebuah draf scan lama yang baris-barisnya belum sempat tersimpan di server, lalu menyimpan hasilnya sebagai baris draf. Baca ulang tidak menambah hitungan kuota, tapi tetap memakai layanan OCR.",
+      "Membaca ulang foto TERSIMPAN dari sebuah draf scan (foto dibaca server dari penyimpanan berkasnya sendiri, bukan kiriman klien), lalu menyimpan hasilnya sebagai baris draf. Baca ulang memakai OCR berbayar dan terhitung kuota yang sama seperti scan baru.",
     request: z.object({
       scanId: z.number().int().positive(),
-      dataBase64: z.string().min(1).max(20_000_000),
-      mimeType: z.string().max(40),
+      // Kolom lama dari klien lama (dataBase64/mimeType) diabaikan:
+      // foto yang dibaca selalu foto tersimpan milik draf ini.
       ...sesiOpsional,
     }),
     response: z.object({ baris: z.array(barisScan) }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
-      if (args.mimeType !== "image/jpeg" && args.mimeType !== "image/png") {
-        throw new Error("Format foto harus JPG atau PNG.");
-      }
       const scan = await ambilDrafScan(db, args.scanId);
       const acaraRows = await db
         .select()
@@ -3408,44 +3522,65 @@ export const Actions = {
       const ac = acaraRows[0];
       if (!ac) throw new Error("Draf scan tidak ditemukan.");
       const konteks = await konteksUntukAcara(db, args.tokenSesi, ac);
-      // Baca ulang memakai OCR berbayar seperti scan baru — kuota yang
-      // sama berlaku (sebelumnya tidak diperiksa sama sekali).
-      const [terpakaiUlang, batasUlang] = await Promise.all([
-        scanTerpakai(db, scan.keluargaId),
-        batasScanGratis(db),
-      ]);
-      if (terpakaiUlang >= batasUlang) {
-        const berlakuUlang = await paketBerlakuUntukAcara(
-          db,
-          scan.acaraId,
-          scan.keluargaId,
+      if (!scan.fotoBlobKey) {
+        throw new Error(
+          "Foto tersimpan draf ini tidak ada lagi. Buang draf ini dan pindai ulang fotonya.",
         );
-        if (!berlakuUlang) {
-          throw new Error(
-            `Batas halaman scan gratis (${batasUlang} halaman) sudah tercapai dan belum ada paket berbayar yang aktif untuk acara ini. Beli paket di menu Pengaturan → Paket Berbayar — bayar via transfer bank, lalu paket diaktifkan setelah pemilik aplikasi memverifikasi — atau lanjutkan dengan Tambah Manual.`,
-          );
+      }
+      // Foto dibaca dari penyimpanan server berdasarkan kunci blob
+      // draf ini — klien tidak bisa menyodorkan foto lain untuk
+      // dibaca gratis lewat jalur baca ulang.
+      const ambil = (
+        ctx.blobs as unknown as {
+          get?: (
+            key: string,
+          ) => Promise<{ bytes: Uint8Array; contentType: string } | null>;
         }
+      ).get;
+      const berkas = ambil ? await ambil(scan.fotoBlobKey) : null;
+      if (!berkas) {
+        throw new Error(
+          "Foto tersimpan draf ini tidak dapat dibaca server. Buang draf ini dan pindai ulang fotonya.",
+        );
+      }
+      const mimeType =
+        berkas.contentType === "image/png" ? "image/png" : "image/jpeg";
+      const dataBase64 = Buffer.from(berkas.bytes).toString("base64");
+      if (!adalahGambarJpegAtauPng(Buffer.from(berkas.bytes), mimeType)) {
+        throw new Error("Foto tersimpan draf ini bukan JPG atau PNG.");
+      }
+      // Baca ulang terhitung kuota: reservasi atomik yang sama
+      // seperti scan baru, sebelum OCR berbayar dipanggil.
+      const batas = await batasScanGratis(db);
+      const ledgerId = await reservasiKuotaOcr(db, {
+        keluargaId: scan.keluargaId,
+        acaraId: scan.acaraId,
+        scanId: scan.id,
+        jenis: "baca_ulang",
+      });
+      if (ledgerId === null) {
+        throw new Error(
+          `Batas halaman scan gratis (${batas} halaman) sudah tercapai dan belum ada paket berbayar yang aktif untuk acara ini. Beli paket di menu Pengaturan → Paket Berbayar — bayar via transfer bank, lalu paket diaktifkan setelah pemilik aplikasi memverifikasi — atau lanjutkan dengan Tambah Manual.`,
+        );
       }
       let barisBersih: BarisEkstrak[];
       try {
-        barisBersih = await ekstrakBarisFoto(
-          ctx,
-          args.dataBase64,
-          args.mimeType,
-        );
+        barisBersih = await ekstrakBarisFoto(ctx, dataBase64, mimeType);
       } catch (e) {
+        await selesaikanReservasiOcr(db, ledgerId, "gagal");
         // Sebab asli diteruskan apa adanya (sama seperti scan baru).
         const sebab = e instanceof Error ? e.message : "";
         throw new Error(
           `Foto tersimpan belum berhasil dibaca ulang.${sebab ? ` Penyebab: ${sebab.slice(0, 600)}` : ""} Coba lagi sebentar, atau buang draf ini dan pindai ulang fotonya.`,
         );
       }
+      await selesaikanReservasiOcr(db, ledgerId, "selesai", scan.id);
       // Draf lama belum punya sidik jari foto; lengkapi sekarang agar foto
       // yang sama dapat dikenali bila diunggah lagi nanti.
       if (!scan.fotoHash) {
         await db
           .update(schema.hasilScan)
-          .set({ fotoHash: hashFoto(args.dataBase64) })
+          .set({ fotoHash: hashFoto(dataBase64) })
           .where(eq(schema.hasilScan.id, scan.id));
       }
       await simpanBarisDraf(db, scan.id, barisBersih, scan.keluargaId);
@@ -4589,13 +4724,14 @@ export const Actions = {
       "Meminta tautan reset kata sandi lewat email. Balasan selalu generik {ok:true} — sama untuk email terdaftar, tidak terdaftar, keluarga dinonaktifkan, maupun SMTP belum diatur — agar keberadaan email tidak bisa dienumerasi. Bila akun ada dan SMTP terkonfigurasi pemilik, email berisi tautan sekali pakai berlaku 60 menit dikirim ke email tersebut (maksimal 3 permintaan per akun per jam).",
     request: z.object({
       email: z.string().trim().email().max(160),
-      asal: z.string().trim().max(300),
+      // Asal tautan reset TIDAK diterima dari klien (lihat
+      // asalPublikServer); kolom lama dari klien lama diabaikan.
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       try {
-        const asal = asalSah(args.asal);
+        const asal = asalPublikServer();
         if (!asal) return { ok: true };
         const email = args.email.toLowerCase();
         const rows = await db
@@ -5628,7 +5764,7 @@ export const Actions = {
 
   setFamilyStatus: defineAction({
     description:
-      "Pemilik aplikasi menonaktifkan sementara atau mengaktifkan kembali akun satu keluarga (PRD 5.16.2). Penonaktifan wajib beralasan, tercatat, dan tidak menghapus data keluarga tersebut; akun yang dinonaktifkan tidak dapat masuk selama penonaktifan.",
+      "Pemilik aplikasi menonaktifkan sementara atau mengaktifkan kembali akun satu keluarga (PRD 5.16.2). Penonaktifan wajib beralasan, tercatat, mencabut seluruh sesi login keluarga tersebut saat itu juga, dan tidak menghapus datanya; akun yang dinonaktifkan tidak dapat masuk selama penonaktifan.",
     request: z.object({
       keluargaId: z.number().int().positive(),
       status: z.enum(["aktif", "dinonaktifkan"]),
@@ -5655,6 +5791,25 @@ export const Actions = {
             args.status === "dinonaktifkan" ? args.alasan : null,
         })
         .where(eq(schema.keluarga.id, kel.id));
+      if (args.status === "dinonaktifkan") {
+        // Cabut seluruh sesi login akun keluarga ini sekarang juga —
+        // penonaktifan tidak boleh hanya menolak login berikutnya
+        // sementara sesi lama tetap berkuasa sampai 30 hari.
+        const akun = await db
+          .select({ id: schema.pengguna.id })
+          .from(schema.pengguna)
+          .where(eq(schema.pengguna.keluargaId, kel.id));
+        if (akun.length > 0) {
+          await db
+            .delete(schema.sesiPengguna)
+            .where(
+              inArray(
+                schema.sesiPengguna.penggunaId,
+                akun.map((p) => p.id),
+              ),
+            );
+        }
+      }
       await catatLogPemilik(
         db,
         args.status === "dinonaktifkan"
@@ -5812,6 +5967,7 @@ export const Actions = {
         db.delete(schema.anggotaAcara).where(eq(schema.anggotaAcara.keluargaId, kel.id)),
         db.delete(schema.undanganAcara).where(eq(schema.undanganAcara.keluargaId, kel.id)),
         db.delete(schema.barisDrafScan).where(eq(schema.barisDrafScan.keluargaId, kel.id)),
+        db.delete(schema.pemakaianOcr).where(eq(schema.pemakaianOcr.keluargaId, kel.id)),
         db.delete(schema.hasilScan).where(eq(schema.hasilScan.keluargaId, kel.id)),
         db.delete(schema.catatanTamu).where(eq(schema.catatanTamu.keluargaId, kel.id)),
         db.delete(schema.orang).where(eq(schema.orang.keluargaId, kel.id)),

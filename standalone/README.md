@@ -10,7 +10,7 @@ hanya tempat berjalannya:
 | Kebutuhan | Di Muse | Di versi mandiri |
 | --- | --- | --- |
 | Server HTTP | Worker Muse | `server.ts` (Node.js / Bun, `node:http`) |
-| Database | `ctx.db` Muse | SQLite lokal `data/catetamu.db` (drizzle + libsql, skema & migrasi 0001–0010 yang sama) |
+| Database | `ctx.db` Muse | SQLite lokal `data/catetamu.db` (drizzle + libsql, skema & migrasi 0001–0012 yang sama) |
 | Foto scan / bukti transfer / foto sampul | `ctx.blobs` | Berkas lokal di `data/files/`, dilayani lewat `/files/…` |
 | Baca foto buku tamu (OCR) | Mesin bawaan Muse | API **Datalab/Chandra** (utama) → **Gemini** (cadangan) → **Google Vision** (terakhir) |
 | API key OCR | Diatur pemilik aplikasi | Diatur pemilik di **Panel Pemilik → Kunci API OCR Server**, atau lewat variabel lingkungan |
@@ -39,10 +39,12 @@ bun run build        # membangun aplikasi web (public/) + server (dist/server.mj
 bun run start        # menjalankan dari sumber dengan Bun
 ```
 
-Lalu buka `127.0.0.1:8787` di browser. Tanpa
-`CATETAMU_KUNCI_PEMILIK`, server berjalan dalam **mode lokal** (semua
-fitur terbuka seperti di perangkat sendiri) — cocok untuk uji coba di
-mesin sendiri, **jangan** dipakai di internet.
+Lalu buka `127.0.0.1:8787` di browser. Server **menolak berjalan**
+tanpa `CATETAMU_KUNCI_PEMILIK` yang sah (acak, minimal 32 karakter,
+bukan placeholder contoh). Untuk uji coba di mesin sendiri tanpa
+kunci, jalankan eksplisit dengan `CATETAMU_MODE_LOKAL=1` — **mode
+lokal** membuka semua fitur seperti di perangkat sendiri dan
+**jangan** dipakai di internet.
 
 Menjalankan hasil build dengan Node (tanpa Bun):
 
@@ -61,7 +63,9 @@ ke layar utama" untuk memasang PWA-nya.
 | --- | --- | --- |
 | `PORT` | `8787` | Port internal server (reverse proxy / tunnel meneruskan ke sini) |
 | `HOST` | `127.0.0.1` | Alamat dengar; biarkan `127.0.0.1` di belakang proxy |
-| `CATETAMU_KUNCI_PEMILIK` | *(kosong)* | **Wajib untuk internet.** Kunci rahasia pemilik aplikasi (min. 16 karakter acak) |
+| `CATETAMU_KUNCI_PEMILIK` | *(kosong)* | **Wajib.** Kunci rahasia pemilik aplikasi (acak, min. 32 karakter; placeholder contoh ditolak, server tidak berjalan) |
+| `CATETAMU_URL_PUBLIK` | *(kosong)* | Alamat publik aplikasi, mis. `https://catetamu.domain-anda.id`. **Wajib untuk reset kata sandi** — tautan email dibangun dari sini, bukan dari peramban; kosong = email reset tidak dikirim |
+| `CATETAMU_MODE_LOKAL` | *(kosong)* | `1` = mode lokal tanpa kunci pemilik, hanya mesin sendiri |
 | `CATETAMU_DATA_DIR` | `<standalone>/data` | Lokasi database + foto |
 | `CATETAMU_DIR` | folder kerja proses | Lokasi folder `standalone/` bila menjalankan bundle dari folder lain |
 | `DATALAB_API_KEY` | – | Key Datalab/Chandra milik server (cadangan; key utama diatur dari dalam aplikasi) |
@@ -131,7 +135,7 @@ diperiksa" — layar pratinjau + koreksi memang dirancang untuk itu.
 
 ## Email (SMTP) untuk lupa kata sandi
 
-Pengguna yang lupa kata sandi dapat meminta tautan reset dari halaman Masuk (**Lupa kata sandi?**); tautan berlaku 60 menit dan sekali pakai, dan setelah reset semua sesi masuk lama dicabut. Email hanya terkirim bila pemilik mengatur SMTP di Panel Pemilik → Pengaturan → kartu **Email (SMTP) untuk Reset Kata Sandi** (host, port, pengguna, kata sandi, pengirim, keamanan STARTTLS/SSL/tanpa), lalu mengujinya dengan **Kirim Email Tes**. Contoh Gmail: host `smtp.gmail.com`, port `587`, STARTTLS, kata sandi aplikasi Gmail. Kata sandi SMTP tersimpan terenkripsi di database dan tidak pernah ditampilkan kembali; tanpa SMTP, permintaan reset dijawab pesan generik dan tidak ada email terkirim.
+Pengguna yang lupa kata sandi dapat meminta tautan reset dari halaman Masuk (**Lupa kata sandi?**); tautan berlaku 60 menit dan sekali pakai, dan setelah reset semua sesi masuk lama dicabut. Email hanya terkirim bila pemilik mengatur SMTP di Panel Pemilik → Pengaturan → kartu **Email (SMTP) untuk Reset Kata Sandi** (host, port, pengguna, kata sandi, pengirim, keamanan STARTTLS/SSL/tanpa), lalu mengujinya dengan **Kirim Email Tes**. Contoh Gmail: host `smtp.gmail.com`, port `587`, STARTTLS, kata sandi aplikasi Gmail. Kata sandi SMTP tersimpan terenkripsi di database dan tidak pernah ditampilkan kembali; tanpa SMTP — atau tanpa `CATETAMU_URL_PUBLIK` (alamat publik aplikasi; tautan reset dibangun dari konfigurasi server, tidak pernah dari alamat kiriman peramban) — permintaan reset dijawab pesan generik dan tidak ada email terkirim.
 
 ## Memasang di server sendiri
 
@@ -171,8 +175,8 @@ Yang khusus untuk versi mandiri:
 ## Memperbarui ke versi terbaru
 
 Sebelum `git pull`, catat isi `CATETAMU_KUNCI_PEMILIK` di
-`ecosystem.config.cjs` — file itu tidak ada di repo dan tidak boleh
-tertimpa. Bila `git pull` menolak karena file itu berubah, simpan
+`ecosystem.config.cjs` — templatnya ada di repo, tetapi isian
+kunci aslimu tidak boleh tertimpa atau ter-commit. Bila `git pull` menolak karena file itu berubah, simpan
 salinannya, selesaikan pull, lalu kembalikan kuncinya sebelum restart.
 
 ```bash
@@ -216,7 +220,7 @@ baru, selesai.
 | --- | --- |
 | `server.ts` | Server HTTP mandiri (aksi, berkas, statis, gerbang pemilik/login) |
 | `runtime.ts` | Pengganti `ctx` Muse: blobs → berkas lokal, inference → OCR Datalab/Gemini/Vision |
-| `migrate.ts` | Menjalankan migrasi `drizzle/0001–0010` ke SQLite lokal, aman diulang |
+| `migrate.ts` | Menjalankan migrasi `drizzle/0001–0012` ke SQLite lokal, aman diulang |
 | `setup.mjs` | Menyiapkan salinan sumber `.build-src/` + tautan paket shim SDK |
 | `shims/space-sdk/` | Paket pengganti lokal untuk impor `@hatch/space-sdk*` di kode aplikasi (defineAction, klien RPC, makro batas input) |
 | `build-client.ts` / `build-server.ts` | Build aplikasi web ke `public/` dan server ke `dist/server.mjs` |

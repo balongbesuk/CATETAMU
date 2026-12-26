@@ -75,6 +75,28 @@ export function buatBlobs(dirFiles: string) {
         }),
       );
     },
+    // Membaca kembali berkas tersimpan (dipakai baca ulang draf scan:
+    // server membaca foto miliknya sendiri, bukan kiriman klien).
+    async get(
+      key: string,
+    ): Promise<{ bytes: Uint8Array; contentType: string } | null> {
+      try {
+        const jalur = jalurAman(dirFiles, key);
+        const bytes = readFileSync(jalur);
+        let contentType = "application/octet-stream";
+        try {
+          const meta = JSON.parse(
+            readFileSync(`${jalur}.meta.json`, "utf8"),
+          ) as { contentType?: string };
+          if (meta.contentType) contentType = meta.contentType;
+        } catch {
+          // Tanpa meta, pemanggil memeriksa magic-byte isinya.
+        }
+        return { bytes: new Uint8Array(bytes), contentType };
+      } catch {
+        return null;
+      }
+    },
     async getUrl(key: string): Promise<string> {
       const bagian = key.split("/").filter((b) => b.length > 0);
       return `/files/${bagian.map(encodeURIComponent).join("/")}`;

@@ -148,6 +148,29 @@ export const hasilScan = sqliteTable("hasil_scan", {
     .$defaultFn(() => new Date()),
 });
 
+// Ledger pemakaian OCR (append-only): satu baris per panggilan OCR
+// berbayar (scan baru maupun baca ulang), ditulis SEBELUM OCR dipanggil
+// sebagai reservasi kuota dan tidak pernah dihapus saat draf dibuang
+// atau acara dihapus — kuota gratis tidak bisa dikembalikan dengan
+// menghapus data. Status "gagal" (OCR gagal total) tidak terhitung
+// kuota; "direservasi" dan "selesai" terhitung.
+export const pemakaianOcr = sqliteTable("pemakaian_ocr", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  keluargaId: integer("keluarga_id").notNull().default(KELUARGA_BAWAAN),
+  acaraId: integer("acara_id"),
+  scanId: integer("scan_id"),
+  jenis: text("jenis", { enum: ["scan", "baca_ulang"] }).notNull(),
+  status: text("status", {
+    enum: ["direservasi", "selesai", "gagal"],
+  })
+    .notNull()
+    .default("direservasi"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  selesaiPada: integer("selesai_pada", { mode: "timestamp_ms" }),
+});
+
 // Baris-baris hasil bacaan scan yang masih berstatus draf. Disimpan di
 // server sejak scan berhasil agar draf dapat ditutup dan dibuka lagi
 // kapan pun sampai pengguna mengonfirmasi atau membuangnya.

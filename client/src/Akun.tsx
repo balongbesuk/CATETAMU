@@ -172,7 +172,7 @@ export function FormulirLupaSandi({
       setPesanError("Email wajib diisi.");
       return;
     }
-    minta.mutate({ email: email.trim(), asal: window.location.origin });
+    minta.mutate({ email: email.trim() });
   }
   return (
     <form onSubmit={kirim} aria-label="Lupa kata sandi" className="mt-3">

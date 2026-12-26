@@ -282,18 +282,13 @@ export function ScanFlow({
   });
 
   const bacaUlangMutation = useMutation({
+    // Server membaca foto tersimpan milik draf ini sendiri; klien
+    // tidak lagi mengunggah ulang fotonya.
     mutationFn: async () => {
-      if (scanId === null || !fotoUrl) {
+      if (scanId === null) {
         throw new Error("Foto tersimpan tidak tersedia.");
       }
-      const resp = await fetch(urlBerkas(fotoUrl) ?? fotoUrl);
-      if (!resp.ok) throw new Error("Foto tersimpan tidak dapat diambil.");
-      const blob = await resp.blob();
-      const file = new File([blob], "buku-tamu.jpg", {
-        type: blob.type || "image/jpeg",
-      });
-      const { dataBase64, mimeType } = await fileKeJpegBase64(file);
-      return api.reextractDraft({ scanId, dataBase64, mimeType });
+      return api.reextractDraft({ scanId });
     },
     onSuccess: (data) => {
       setGalatBacaUlang("");
@@ -754,8 +749,8 @@ export function ScanFlow({
                 Draf ini dibuat sebelum baris hasil scan tersimpan di server,
                 jadi {jumlahTercatat} baris bacaannya belum ikut tersimpan.
                 Foto aslinya masih ada — baca ulang dari foto tersimpan untuk
-                mengisi barisnya kembali. Baca ulang tidak menambah hitungan
-                kuota, tapi tetap memakai layanan OCR.
+                mengisi barisnya kembali. Baca ulang memakai layanan OCR dan
+                terhitung kuota seperti scan baru.
               </p>
               <button
                 type="button"
